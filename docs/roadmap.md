@@ -7,6 +7,8 @@ Review by: 2026-11-11
 **Target:** Windows desktop, local-first\
 **Primary hardware:** Ryzen 7 9700X, 32 GB RAM, RTX 5070 Ti 16 GB VRAM
 
+**Ideogram 4.6 evaluation completed, 10 December 2026:** the 9.3B dev model [fits 16 GB in its official NF4 build](../benchmarks/IDEOGRAM46_2026-12-10.md) and renders typography flawlessly. It takes about three times Klein 9B's cached render time, has no mask input, misplaces selection-based insertions and leaves seams in expansion. Not recommended; Quality remains Klein 9B.
+
 **Fibo 2.0 evaluation completed, 30 October 2026:** Bria's 8B edit-turbo [fits 16 GB when quantized on load](../benchmarks/FIBO2_2026-10-30.md), but takes about twice Klein 9B's cached render time, fails masked removal and fills the whole masked box when inserting references. Not recommended; Quality remains Klein 9B.
 
 **FLUX 3 evaluation completed, 15 October 2026:** the [native NVFP4 comparison](../benchmarks/FLUX3_KLEIN_2026-10-15.md) retains 78 successful images/requests: matched-caption pairs, current-prompt Klein controls and complete staged encoder/renderer lifecycles. FLUX 3 works on the 16 GB card; cached renders are about twice as slow, while new prompts cost 11.6–20.2 seconds in the measured reload-based prototype. Identity/reference and scene-following improvements are selective; current Klein prompts still win important local-edit cases. The user rejected integration because the speed/quality benefit is insufficient. Keep Klein 9B as Quality; no FLUX 3 provider work is planned. A future small model must be substantially faster end to end at comparable quality, or clearly improve difficult edits.
