@@ -1,5 +1,7 @@
 # Inpainting benchmark fixtures
 
+The [16 December Kandinsky ImageSR 2.0 evaluation](KANDINSKY_SR_2026-12-16.md) runs the one-step upscaler on the six frozen upscaling sources at creativity 0, 4 and 8, with 59 outputs and a run beside loaded Klein 9B. At levels 0 and 4 it is closer to the source than SeedVR2 in every reconstruction case and keeps faces recognisable. It is the best upscaling candidate so far; user acceptance and integration are open.
+
 The [10 December Ideogram 4.6 evaluation](IDEOGRAM46_2026-12-10.md) runs Ideogram's 9.3B edit model in its official NF4 build on all twelve FLUX 3 cases, with plain and magic-prompt captions, against the reproduced Klein 9B renders. All 48 renders succeeded. Ideogram fits the 16 GB card and spells the typography case correctly every time, but cached renders take about three times as long. Without a mask it misplaces the Anna insertion, and it leaves seams in expansion. It is not recommended; Klein 9B stays Quality.
 
 The [30 October Fibo 2.0 evaluation](FIBO2_2026-10-30.md) runs Bria's 8B edit-turbo model on eleven of the FLUX 3 cases, quantized on load to NVFP4 and FP8, against a reproduced Klein 9B arm. All 66 renders succeeded. Fibo fits the 16 GB card, but cached renders take about twice as long and up to six times as long with references. It also fails masked removal and fills the whole masked box when inserting references. It is not recommended; Klein 9B stays Quality.

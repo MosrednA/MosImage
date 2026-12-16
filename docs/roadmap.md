@@ -7,6 +7,8 @@ Review by: 2026-11-11
 **Target:** Windows desktop, local-first\
 **Primary hardware:** Ryzen 7 9700X, 32 GB RAM, RTX 5070 Ti 16 GB VRAM
 
+**Kandinsky ImageSR 2.0 evaluation completed, 16 December 2026:** the [one-step upscaler](../benchmarks/KANDINSKY_SR_2026-12-16.md) adds skin, beard and cloth detail at 2x while faces stay closer to the source than with SeedVR2. A 1024² result takes 1.4 s alone and 3.6 s beside a loaded Klein 9B, which stays resident and pixel-identical when the upscaler streams its blocks from disk. Best upscaling candidate so far; user acceptance and Export integration remain open.
+
 **Ideogram 4.6 evaluation completed, 10 December 2026:** the 9.3B dev model [fits 16 GB in its official NF4 build](../benchmarks/IDEOGRAM46_2026-12-10.md) and renders typography flawlessly. It takes about three times Klein 9B's cached render time, has no mask input, misplaces selection-based insertions and leaves seams in expansion. Not recommended; Quality remains Klein 9B.
 
 **Fibo 2.0 evaluation completed, 30 October 2026:** Bria's 8B edit-turbo [fits 16 GB when quantized on load](../benchmarks/FIBO2_2026-10-30.md), but takes about twice Klein 9B's cached render time, fails masked removal and fills the whole masked box when inserting references. Not recommended; Quality remains Klein 9B.
