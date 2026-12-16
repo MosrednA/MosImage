@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from .config import settings
 
 
-TaskKind = Literal["text-to-image", "edit", "inpaint", "outpaint", "select", "load-model"]
+TaskKind = Literal["text-to-image", "edit", "inpaint", "outpaint", "select", "upscale", "load-model"]
 JobState = Literal["queued", "running", "cancelling", "cancelled", "completed", "failed"]
 JobPhase = Literal["loading", "warming", "preparing", "generating", "finishing"]
 RuntimeMode = Literal["safe", "balanced", "performance"]
@@ -16,6 +16,8 @@ MAX_FACES = 8
 FaceBox = tuple[Annotated[int, Field(ge=0)], Annotated[int, Field(ge=0)], Annotated[int, Field(ge=0)], Annotated[int, Field(ge=0)]]
 # The transformer a model runs, and so the LoRAs that fit it.
 LoraArchitecture = Literal["klein-4b", "klein-9b"]
+# The longest side Export enlarges to 2x, the same as the largest canvas.
+MAX_UPSCALE_SIDE = 4096
 # Own LoRAs one edit can stack on top of the built-in ones.
 MAX_LORAS = 3
 
@@ -262,6 +264,13 @@ class JobResponse(BaseModel):
     status: JobState
 
 
+class UpscaleRequest(BaseModel):
+    """Export at 2x. Detail runs from faithful (0) to the most invented texture (8)."""
+
+    model_config = ConfigDict(extra="forbid")
+    detail: int = Field(ge=0, le=8)
+
+
 class JobStatus(BaseModel):
     id: str
     kind: TaskKind
@@ -271,6 +280,7 @@ class JobStatus(BaseModel):
     generation_id: int | None = None
     generation_ids: list[int] = Field(default_factory=list)
     mask_image_url: str | None = None
+    image_url: str | None = None
     phase: JobPhase | None = None
     detail: str | None = None
     step: int | None = None

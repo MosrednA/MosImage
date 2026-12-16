@@ -30,6 +30,7 @@ MosImage is two local processes: a FastAPI engine that owns the models, the job 
 |---|---|---|
 | `generation.py` | `/api` | generate, edit, inpaint, outpaint, faces and finding them, enhance, generation history |
 | `selection.py` | `/api` | point selection, select by text, subject cut-out |
+| `upscale.py` | `/api` | export at 2x |
 | `jobs.py` | `/api/jobs` | job status and cancellation |
 | `documents.py` | `/api/v2` | documents, revisions, layer assets, layers, AI alternatives, undo/redo |
 | `references.py` | `/api/v2` | loose and per-document references, subject isolation, name and role (`PATCH /references/{id}`) |
@@ -60,6 +61,8 @@ The device profile decides which of these the registry offers. `config.py` defau
 
 `nvfp4_runtime.py` loads the native CUDA NVFP4 transformer, shared with the benchmark tools.
 
+`kandinsky_sr.py` is the upscaler behind Export at 2x, a port of the MIT reference code that gives identical pixels. It is not a provider and never replaces the resident model. Its 7.4 GB transformer does not fit beside Klein 9B, so `WeightsFile` reads one block at a time from the safetensors file into a single block on the GPU, through two pinned buffers. Reading the file takes about 3 seconds, so up to 16 tiles pass through each block before the next is read. Peak GPU use beside Klein 9B was 13.9 GB in total. Every job loads the upscaler and gives its memory back, because loading takes about 0.2 seconds. `/api/system` reports `can_upscale`, which is false without CUDA; the UI then exports without asking for a size. `data/images/upscales/` holds only the newest result, since the app fetches it at once and saves it where the user picks.
+
 Klein providers encode each prompt once and cache the embeddings. After a new encode they empty the CUDA cache. The 9B text encoder's weights (about 5 GiB) pass through the GPU per prompt, and Windows' system-memory fallback never makes an allocation fail. Without that step, the caching allocator kept those blocks while the denoiser's next allocations went to system RAM, about 20 times slower.
 
 `klein_lora.py` provides reversible transformer-only low-rank residuals. `lora_pairs` reads the FLUX.2 exports Diffusers reads (ai-toolkit, ComfyUI, kohya, PEFT, Diffusers) through Diffusers' own converters, folds alpha in from `.alpha` keys or the PEFT adapter metadata, and rejects DoRA, text-encoder layers and unknown keys instead of applying part of a file. It wraps BF16 or native NVFP4 linears, validates all targets before attachment and restores original modules on detach. Residuals stack: each `LoraLinear` wraps the layer below it, and `unstack` takes any one out of the chain, whatever its position. Packed NVFP4 weights and scale buffers remain intact. App providers lazily resolve pinned, SHA-256-verified checkpoints under `models/adapters/` only for enabled options. Consistency V2 attaches at 0.6 on distilled 9B; FAL attaches at 1.1 before 4B placement/offload. The detail enhancer attaches on 9B for Enhance and Faithful Fix faces at the requested scale; it and Consistency patch the same 112 linears, so the provider detaches one before attaching the other. `EditRequest.strength` below 1 runs a whole-picture edit through the inpaint pipeline with a full mask, so only the later steps are redrawn. Ordinary jobs reset unused adapters to zero. Unload and failed initial placement release adapter references with the shared pipeline. The research-only undistilled Base 4B model is absent from the registry. The [candidate report](../benchmarks/QUALITY_CANDIDATES_2026-10-09.md) preserves compatibility evidence and visual limits.
@@ -76,6 +79,7 @@ The user's own LoRAs live in `settings.lora_dir` (`models/loras/`). `loras.py` m
 | `matting.py` | ViTMatte edge refinement for hair and fur |
 | `faces.py` | Face detection, crop, re-render and blend for Fix faces |
 | `enhance.py` | Tile layout, tone keeping and overlap blending for Enhance |
+| `upscale.py` | Tile layout, blending and transparency for Export at 2x |
 
 Masked edits use opaque generation coverage inside the selected footprint and the original soft alpha for final compositing. Expansion grows its generation mask by 32 pixels after resizing to model resolution, while its final blend reaches only 16 native pixels into the original. Colour-drift reference pixels exclude the larger regenerated footprint. Inpaint grows its generation mask by one 16 px token after resizing; the tone offset in that hidden ring is carried into the selection with a tolerance, so only small offsets move. Grain lost to the model is restored as seeded monochrome noise measured outside the selection. After a cancel or a rejected request the model stays loaded; other failures unload it, since GPU memory may be in an unknown state. The service chooses the named inpaint or outpaint workspace; providers receive the prepared image and mask through the existing interface. [Paired validation](../benchmarks/EDIT_MASK_RESULTS_2026-10-09.md) records visual limits, protected pixels and runtime measurements.
 
@@ -98,6 +102,7 @@ All files live under `data/`. Only `data/images/` is served over HTTP.
 |---|---|
 | `api.ts` | Typed client for every endpoint |
 | `engineStartup.ts`, `splash.ts` | Engine start: retrying until the engine answers and the failure text, and handing `index.html`'s loading logo to the startup screen |
+| `upscale.ts` | Export at 2x: running the engine job, and which part of the picture a preview shows |
 | `hooks/` | State and side effects: engine connection and warm-up (`useEngine`), job submission and polling (`useJobRunner`), the visible picture and exports (`usePicture`), selection tools (`useSelectionTools`), layers, references, result preview and keyboard/paste handling |
 | `generation/` | Pure logic: what a command submits (`submission.ts`), when it can run and what the hint says (`commandState.ts`), operations, presets, aspect ratios and progress text |
 | `canvas/` | Editor canvas, viewport, mask and sketch layers, crop and expansion canvases, selection and mask-brush bars |

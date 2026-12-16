@@ -25,6 +25,7 @@ from .routes import jobs as job_routes
 from .routes import loras as lora_routes
 from .routes import references as reference_routes
 from .routes import selection as selection_routes
+from .routes import upscale as upscale_routes
 from .routes.common import job_response, read_uploaded_image  # noqa: F401  (tests import it from here)
 from .runtime import system_info
 from .schemas import EngineStatus, JobResponse, LoadModelRequest, ModelInfo
@@ -153,7 +154,7 @@ def load_model(request: LoadModelRequest) -> JobResponse:
 
 
 for router in (generation.router, selection_routes.router, job_routes.router, document_routes.router, reference_routes.router,
-               lora_routes.router):
+               lora_routes.router, upscale_routes.router):
     app.include_router(router)
 
 

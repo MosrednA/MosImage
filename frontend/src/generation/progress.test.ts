@@ -29,6 +29,13 @@ describe("job progress wording", () => {
     expect(text.percent).toBeNull();
   });
 
+  it("estimates the rest of an enlargement from its progress", () => {
+    const enlarging = { kind: "upscale", phase: "generating", phase_elapsed_seconds: 10 } as const;
+    expect(describeJob(job({ ...enlarging, progress: .5 }))).toEqual({ title: "Enlarging…", detail: "About 11 s left", percent: 50 });
+    expect(describeJob(job({ ...enlarging, progress: .1 })).detail).toBe("Adding detail");
+    expect(describeJob(job({ kind: "upscale", phase: "loading" })).title).toBe("Loading the upscaler…");
+  });
+
   it("formats long estimates in minutes", () => {
     expect(duration(83)).toBe("1 min 23 s");
     expect(duration(120)).toBe("2 min");

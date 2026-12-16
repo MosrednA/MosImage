@@ -1,6 +1,6 @@
 # Kandinsky ImageSR 2.0 — 16 December 2026
 
-Status: local evaluation completed. Best upscaling candidate so far; user visual acceptance is open and nothing is integrated in the app.
+Status: local evaluation completed. Best upscaling candidate so far, and since the same day [the 2x option in Export](../docs/guide.md#export).
 
 ## Result
 
@@ -12,7 +12,7 @@ Status: local evaluation completed. Best upscaling candidate so far; user visual
 - **Text:** native 2x text stays correct and crisp. Text reduced to half size first comes back malformed at every level, so small unreadable text is not recovered.
 - **1x enhancement:** works, but level 0 changes little, and 4 and 8 mostly add contrast and sharpening. 2x is the stronger use.
 
-Suggested starting point for a preview in Export: 2x, level 2 to 4, with Apply and Undo. Level 2 itself was not rendered.
+Export starts at level 2. Levels 2 and 3 were rendered afterwards on the portrait, real photo, denim and man: level 2 adds more pores than 0 with less redness than 4.
 
 ## Fidelity
 
@@ -51,9 +51,10 @@ The transformer does not fit on the GPU next to a loaded Klein 9B, so its blocks
 - **Reading each block from the safetensors file works.** The `BlockStreamer` in the benchmark pins only two block-sized buffers. Available RAM stayed at 6.5 GiB or more; the peak was 9.3 GiB allocated and 10.7 GiB reserved.
 - **Time:** 3.6 s for a 1024² result and 20 s for the 1664 × 2432 man, against 1.4 s and 8–10 s alone.
 - **Klein is unaffected:** it was not reloaded, and the edit afterwards is pixel-identical to the one before.
+- **The app is faster than this benchmark:** it sends up to 16 tiles through each block before reading the next, so the man takes about 9 s beside Klein, and its tiles are pixel-identical to the reference code.
 - The streamed output differs from the standalone output by at most 1 of 255 per channel.
 
-Not tested: the vendor's INT8, W4A8 and GGUF builds (half the size or less), compilation, alpha, level 2, Apple silicon, and renders of raw Klein results fresh from the app.
+Not tested: the vendor's INT8, W4A8 and GGUF builds (half the size or less), compilation, Apple silicon, and renders of raw Klein results fresh from the app.
 
 ## Reproduce
 

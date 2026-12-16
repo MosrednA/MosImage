@@ -1,7 +1,7 @@
 import { ENGINE_UNREACHABLE } from "./errors";
 
 export type ImageTask = "text-to-image" | "edit" | "inpaint" | "outpaint";
-export type TaskKind = ImageTask | "select" | "load-model";
+export type TaskKind = ImageTask | "select" | "upscale" | "load-model";
 export type JobState = "queued" | "running" | "cancelling" | "cancelled" | "completed" | "failed";
 export type RuntimeMode = "safe" | "balanced" | "performance";
 
@@ -71,6 +71,8 @@ export interface JobStatus extends JobResponse {
   generation_id: number | null;
   generation_ids: number[];
   mask_image_url?: string | null;
+  /** The enlarged picture of an upscale job; the next upscale replaces it. */
+  image_url?: string | null;
   phase?: JobPhase | null;
   /** The model or component being loaded, when phase is loading or warming. */
   detail?: string | null;
@@ -118,6 +120,8 @@ export interface SystemInfo {
   fast_model?: string;
   /** Loaded while the UI opens: Quality, or Fast on a Mac without room for it. */
   warm_up_model?: string;
+  /** Export at 2x works on this device. */
+  can_upscale?: boolean;
   setup_hint?: string;
   error?: string;
 }
@@ -381,6 +385,13 @@ export async function enhanceImage(image: File, parameters: EnhanceParameters, s
 
 export async function getDocument(id: number): Promise<DocumentRecord> {
   return request(`/api/v2/documents/${id}`);
+}
+
+export async function submitUpscale(image: Blob, detail: number): Promise<JobResponse> {
+  const form = new FormData();
+  form.set("image", image, "picture.png");
+  form.set("parameters", JSON.stringify({ detail }));
+  return request("/api/upscale", { method: "POST", body: form });
 }
 
 export async function getJob(id: string): Promise<JobStatus> {

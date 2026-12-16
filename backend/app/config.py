@@ -166,6 +166,10 @@ class Settings(BaseSettings):
         return self.image_dir / "references"
 
     @property
+    def upscale_dir(self) -> Path:
+        return self.image_dir / "upscales"
+
+    @property
     def layer_dir(self) -> Path:
         return self.image_dir / "layers"
 

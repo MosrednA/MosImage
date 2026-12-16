@@ -21,7 +21,14 @@ class SelectionResult:
     mask_image_url: str
 
 
-JobResult = int | list[int] | SelectionResult | None
+@dataclass(frozen=True)
+class ImageResult:
+    """A picture for the app to fetch, outside the generation history."""
+
+    image_url: str
+
+
+JobResult = int | list[int] | SelectionResult | ImageResult | None
 
 
 class JobControl:
@@ -90,6 +97,7 @@ class Job:
     generation_id: int | None = None
     generation_ids: list[int] = field(default_factory=list)
     mask_image_url: str | None = None
+    image_url: str | None = None
     future: Future | None = None
     cancel_event: Event = field(default_factory=Event)
     hard_cancel_claimed: bool = False
@@ -297,6 +305,7 @@ class JobManager:
             job.generation_id = generation_ids[0] if generation_ids else None
             job.generation_ids = generation_ids
             job.mask_image_url = selection.mask_image_url if selection else None
+            job.image_url = result.image_url if isinstance(result, ImageResult) else None
 
     @staticmethod
     def _status_for(job: Job) -> JobStatus:
@@ -312,6 +321,7 @@ class JobManager:
             generation_id=job.generation_id,
             generation_ids=job.generation_ids,
             mask_image_url=job.mask_image_url,
+            image_url=job.image_url,
             phase=job.phase,
             detail=job.detail,
             step=job.step,

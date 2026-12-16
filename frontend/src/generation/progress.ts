@@ -24,6 +24,13 @@ export function describeJob(job: JobStatus): JobDescription {
       : job.phase === "finishing" ? { title: "Refining edges…", detail: "Soft edges for hair and fur", percent }
       : { title: "Selecting…", detail: "Finding the edges", percent };
   }
+  if (job.kind === "upscale") {
+    if (job.phase === "loading") return { title: "Loading the upscaler…", detail: `${seconds(elapsed)} · downloads 8 GB on first use`, percent };
+    if (job.phase === "finishing") return { title: "Enlarging…", detail: "Writing the picture", percent };
+    // Progress runs evenly from 5%, so the time so far predicts the rest.
+    const left = job.progress > .15 ? elapsed * (1 - job.progress) / (job.progress - .05) : 0;
+    return { title: "Enlarging…", detail: left >= 1 ? `About ${duration(left)} left` : "Adding detail", percent };
+  }
   if (job.phase === "loading") {
     return { title: `Loading ${job.detail ?? "the model"}…`, detail: `${seconds(elapsed)} · usually 5–15 s, then it stays loaded for your next edits`, percent };
   }

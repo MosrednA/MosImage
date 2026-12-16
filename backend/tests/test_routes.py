@@ -15,7 +15,7 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(len(operation_ids), len(set(operation_ids)))
         expected = {
             ("POST", "/api/generate"), ("POST", "/api/edit"), ("POST", "/api/inpaint"), ("POST", "/api/outpaint"), ("POST", "/api/faces"),
-            ("POST", "/api/select"), ("POST", "/api/select-text"), ("POST", "/api/cutout"),
+            ("POST", "/api/select"), ("POST", "/api/select-text"), ("POST", "/api/cutout"), ("POST", "/api/upscale"),
             ("GET", "/api/jobs/{job_id}"), ("POST", "/api/jobs/{job_id}/cancel"),
             ("GET", "/api/history"), ("DELETE", "/api/history/{generation_id}"),
             ("GET", "/api/v2/documents"), ("PUT", "/api/v2/documents/{document_id}/layers"), ("POST", "/api/v2/documents/{document_id}/undo"),

@@ -201,6 +201,17 @@ Expand normally runs on the chosen Klein model: 9B for Quality, 4B for Fast. Des
 
 Transparent images stay RGBA in documents and protected compositing. Model input is flattened onto neutral gray before resizing; this prevents fully transparent expansion margins from turning black during RGBA resampling.
 
+### Export
+
+Export (Ctrl+S) saves the picture with its visible layers. On an NVIDIA GPU it first asks for the size; on a Mac it saves at the original size right away.
+
+- **Original** saves the picture as it is. It is preselected, so Ctrl+S and Enter export at once.
+- **2x with added detail** doubles the width and height with Kandinsky ImageSR 2.0, which adds pores, hair and fabric structure and needs no prompt. It works on pictures up to 4096 px per side and keeps transparency.
+
+Detail runs from 0 (Faithful) to 8 (Textured) and starts at 2. Levels 0 to 4 keep faces recognisable; from 4 on, freckles and redness get stronger, and 8 looks over-processed. The two panes compare one spot of the picture at the exported size, pixel for pixel; click or drag on the small picture to check another spot. Small unreadable text is not recovered.
+
+With Klein 9B loaded, a preview takes about 4 seconds, an 832 × 1216 picture about 9 seconds and a 2048 × 2993 picture just under a minute. Klein stays loaded. If you cancel Save As, the enlarged picture is kept until you close the dialog, so Export again is immediate. The first use downloads 8 GB.
+
 ## Runtime Modes
 
 Every AI tool runs on FLUX.2 Klein. The UI exposes Quality/Fast presets and keeps technical controls under Settings:
@@ -310,7 +321,7 @@ For everyday use on Windows, start the app from a desktop shortcut to `frontend\
 - Frontend changes are embedded in the executable, so they need `npm run tauri:build`.
 - Close MosImage before building. Windows locks a running `mosimage.exe`, and the build cannot replace it.
 
-In the app, Export (Ctrl+S) opens a Save As dialog through `tauri-plugin-dialog`. The image goes to the `save_image` command as raw bytes, and a notice shows where the file was saved. In a browser, Export downloads the file instead.
+In the app, [Export](#export) ends in a Save As dialog through `tauri-plugin-dialog`. The image goes to the `save_image` command as raw bytes, and a notice shows where the file was saved. In a browser, Export downloads the file instead.
 
 To create the shortcut:
 

@@ -1,13 +1,15 @@
 # MosImage v2 — Refactor and Upgrade Plan
 
 Status: Active
-Last verified: 2026-10-21
+Last verified: 2026-12-16
 Review by: 2026-11-11
 
 **Target:** Windows desktop, local-first\
 **Primary hardware:** Ryzen 7 9700X, 32 GB RAM, RTX 5070 Ti 16 GB VRAM
 
-**Kandinsky ImageSR 2.0 evaluation completed, 16 December 2026:** the [one-step upscaler](../benchmarks/KANDINSKY_SR_2026-12-16.md) adds skin, beard and cloth detail at 2x while faces stay closer to the source than with SeedVR2. A 1024² result takes 1.4 s alone and 3.6 s beside a loaded Klein 9B, which stays resident and pixel-identical when the upscaler streams its blocks from disk. Best upscaling candidate so far; user acceptance and Export integration remain open.
+**Export at 2x, 16 December 2026:** Export offers the original size or 2x with added detail by Kandinsky ImageSR 2.0, with a Detail slider (starts at 2) and a before/after preview of any spot. Beside loaded Klein 9B a preview takes about 4 seconds and an 832 × 1216 picture about 9. CUDA only; Apple silicon is untested.
+
+**Kandinsky ImageSR 2.0 evaluation completed, 16 December 2026:** the [one-step upscaler](../benchmarks/KANDINSKY_SR_2026-12-16.md) adds skin, beard and cloth detail at 2x while faces stay closer to the source than with SeedVR2. A 1024² result takes 1.4 s alone and 3.6 s beside a loaded Klein 9B, which stays resident and pixel-identical when the upscaler streams its blocks from disk. Best upscaling candidate so far; chosen for Export.
 
 **Ideogram 4.6 evaluation completed, 10 December 2026:** the 9.3B dev model [fits 16 GB in its official NF4 build](../benchmarks/IDEOGRAM46_2026-12-10.md) and renders typography flawlessly. It takes about three times Klein 9B's cached render time, has no mask input, misplaces selection-based insertions and leaves seams in expansion. Not recommended; Quality remains Klein 9B.
 

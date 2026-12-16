@@ -113,6 +113,11 @@ def _apple_chip() -> tuple[str, int | None]:
     return name or f"Apple silicon ({platform.machine()})", round(memory) if memory is not None else None
 
 
+def can_upscale() -> bool:
+    """Export at 2x streams its model through CUDA; it is untested on Apple silicon."""
+    return selected_device(torch_module()) == "cuda"
+
+
 def system_info() -> dict[str, Any]:
     try:
         torch = torch_module()
@@ -141,6 +146,7 @@ def system_info() -> dict[str, Any]:
         "fast_model": settings.fast_model,
         # The editor starts on this model's preset, which suits the device.
         "warm_up_model": settings.warm_up_model,
+        "can_upscale": can_upscale(),
     }
     if torch.cuda.is_available():
         props = torch.cuda.get_device_properties(0)

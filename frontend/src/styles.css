@@ -252,6 +252,30 @@ small { color: var(--muted); }
 .control-content header p { color: var(--muted); font-size: 12px; line-height: 1.6; margin-top: 6px; }
 .control-content footer { display: flex; flex-shrink: 0; justify-content: flex-end; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
 .control-content footer button { min-width: 84px; }
+.control-dialog.wide { width: min(960px,calc(100% - 28px)); }
+.export-options { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; }
+.export-size { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.export-detail { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 12px; }
+.export-detail span { color: var(--muted); font-size: 11px; }
+.export-detail input { width: 130px; }
+.export-detail output { min-width: 1ch; font-variant-numeric: tabular-nums; }
+.export-preview { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 14px; margin-top: 16px; }
+.export-map { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.export-map small { font-size: 11px; }
+.export-picture { position: relative; overflow: hidden; background: var(--well); cursor: crosshair; touch-action: none; }
+.export-picture img { display: block; width: 100%; height: 100%; }
+.export-picture i { position: absolute; border: 1.5px solid var(--accent); box-shadow: 0 0 0 1px #0009; pointer-events: none; }
+.export-pane { margin: 0; }
+.export-pane > div { position: relative; overflow: hidden; border-radius: var(--radius); background: var(--well); }
+.export-pane img { position: absolute; max-width: none; }
+.export-pane figcaption { margin-top: 6px; color: var(--muted); font-size: 11px; text-align: center; }
+.export-pane div > span { position: absolute; left: 8px; bottom: 8px; display: flex; align-items: center; gap: 7px; padding: 5px 9px; border-radius: var(--radius); background: var(--float); font-size: 11px; }
+.export-progress { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 10px; flex: 1; margin-right: 18px; font-size: 12px; }
+.export-progress progress { appearance: none; -webkit-appearance: none; grid-column: 1 / -1; width: 100%; height: 4px; border: 0; border-radius: 2px; overflow: hidden; background: var(--field); }
+.export-progress progress::-webkit-progress-bar { background: var(--field); }
+.export-progress progress::-webkit-progress-value { background: var(--accent); transition: width .25s linear; }
+.export-progress progress::-moz-progress-bar { background: var(--accent); }
+.control-content footer { gap: 8px; }
 .prompt-options { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .prompt-options .segmented { flex-basis: 100%; width: fit-content; margin-bottom: 3px; }
 .prompt-options .segmented button { flex: 1; padding: 6px 12px; }

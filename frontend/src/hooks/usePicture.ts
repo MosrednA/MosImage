@@ -12,6 +12,11 @@ export async function editedLayer(edited: HTMLImageElement, layer: LayerRecord):
   return editedLayerImage(edited, image, mask, layer.width, layer.height);
 }
 
+/** A document name as a file name, without its extension. */
+export function fileStem(name: string): string {
+  return name.replace(/[<>:"/\\|?*]+/g, "-").replace(/\.[^.]+$/, "");
+}
+
 /** Layers with their images and masks loaded, ready to draw. */
 export function flatLayers(layers: LayerRecord[]): Promise<FlatLayer[]> {
   return Promise.all(layers.map(async layer => ({ ...layer, image: await loadImage(fileUrl(layer.image_url)), mask: await shownMask(layer) })));
@@ -67,7 +72,7 @@ export function usePicture(source: File | null, size: ImageSize | null, sourceUr
     const plain = visible.length === 1 && fillsCanvas(visible[0], size) ? await layerFile(visible[0]) : null;
     const image = plain ?? await flattenLayers(visible);
     const extension = image.type === "image/jpeg" ? ".jpg" : image.type === "image/webp" ? ".webp" : ".png";
-    return saveFile(image, name.replace(/[<>:"/\\|?*]+/g, "-").replace(/\.[^.]+$/, "") + extension);
+    return saveFile(image, fileStem(name) + extension);
   }
 
   return { visibleLayers, editImage, layerFile, exportPicture };

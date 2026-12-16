@@ -25,6 +25,7 @@ import { ToolRail } from "./components/ToolRail";
 import { CommandCard } from "./components/CommandCard";
 import { ProposalTray } from "./components/ProposalTray";
 import { JobOverlay } from "./components/JobOverlay";
+import { ExportDialog } from "./components/ExportDialog";
 import { ExpansionDialog } from "./components/ExpansionDialog";
 import { CropBar } from "./components/CropBar";
 import { WelcomeCanvas } from "./components/WelcomeCanvas";
@@ -41,12 +42,13 @@ import { useLayers } from "./hooks/useLayers";
 import { MAX_ACTIVE_REFERENCES, useReferences } from "./hooks/useReferences";
 import { useEngine } from "./hooks/useEngine";
 import { JobContext, useJobRunner } from "./hooks/useJobRunner";
-import { editedLayer, usePicture, usePictureUrl } from "./hooks/usePicture";
+import { editedLayer, fileStem, usePicture, usePictureUrl } from "./hooks/usePicture";
 import { useFaceDetection } from "./hooks/useFaceDetection";
 import { useResultPreview } from "./hooks/useResultPreview";
 import { useSelectionTools } from "./hooks/useSelectionTools";
 import { isTyping, useWindowEvents } from "./hooks/useWindowEvents";
 import { MOD } from "./platform";
+import { saveFile } from "./saveFile";
 
 const initialExpansion: Expansion = { left: 128, top: 0, right: 128, bottom: 0 };
 const PANEL_COLLAPSED_KEY = "mosimage.sidePanelCollapsed";
@@ -96,7 +98,7 @@ export default function App() {
   const [splitCompare, setSplitCompare] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [dropActive, setDropActive] = useState(false);
-  const [panel, setPanel] = useState<"settings" | "expansion" | "shortcuts" | null>(null);
+  const [panel, setPanel] = useState<"settings" | "expansion" | "shortcuts" | "export" | null>(null);
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
   const [panelCollapsed, setPanelCollapsed] = useState(() => { try { return localStorage.getItem(PANEL_COLLAPSED_KEY) === "1"; } catch { return false; } });
   const [sideTab, setSideTab] = useState<SideTab>("layers");
@@ -224,7 +226,7 @@ export default function App() {
     const key = event.key.toLowerCase();
     const ctrl = event.ctrlKey || event.metaKey;
     // Export works from the prompt too, as Save does everywhere.
-    if (ctrl && !event.shiftKey && !event.altKey && key === "s") { event.preventDefault(); if (source && !locked) void exportPicture(); return; }
+    if (ctrl && !event.shiftKey && !event.altKey && key === "s") { event.preventDefault(); if (source && !locked) startExport(); return; }
     if (isTyping(event)) return;
     if (event.key === "?") { setPanel("shortcuts"); return; }
     if (reviewing && !busy) {
@@ -454,12 +456,18 @@ export default function App() {
       await refresh();
     });
   }
-  async function exportPicture() {
+  /** Asks for the size first where the engine can enlarge; elsewhere there is nothing to choose. */
+  function startExport() {
     setNotice(null);
-    try {
-      const saved = await picture.exportPicture(document?.name ?? "MosImage");
-      if (saved) setNotice(`Exported to ${saved}`);
-    } catch (err) { setError(errorMessage(err)); }
+    if (system?.can_upscale && size) setPanel("export");
+    else void exportPicture().catch(err => setError(errorMessage(err)));
+  }
+  function exportPicture(): Promise<boolean> { return noteExport(picture.exportPicture(document?.name ?? "MosImage")); }
+  function exportEnlarged(image: Blob): Promise<boolean> { return noteExport(saveFile(image, fileStem(document?.name ?? "MosImage") + " 2x.png")); }
+  async function noteExport(saving: Promise<string | null>): Promise<boolean> {
+    const saved = await saving;
+    if (saved) setNotice(`Exported to ${saved}`);
+    return saved !== null;
   }
   function chooseReference(id: number) {
     const wasActive = refs.active.some(item => item.id === id);
@@ -670,7 +678,7 @@ export default function App() {
 
   const topBar = <TopBar document={document} onRename={name => document && setDocument({ ...document, name })} online={online} connecting={engine.connecting} system={system} warmUp={engine.warmUp} locked={locked} canExport={!!source}
     onUndo={() => void perform(() => travel("undo"))} onRedo={() => void perform(() => travel("redo"))}
-    onOpen={() => upload.current?.click()} onLibrary={() => setLibraryOpen(true)} onExport={() => void exportPicture()} />;
+    onOpen={() => upload.current?.click()} onLibrary={() => setLibraryOpen(true)} onExport={startExport} />;
   if (!engine.started) return <main className="focus-app">
     {topBar}
     <StartupScreen failure={engine.startFailure} onRetry={engine.retryStart} />
@@ -756,6 +764,7 @@ export default function App() {
     {panel === "settings" && <ControlDialog title="Generation settings" description="Choose how your image is created." onClose={() => setPanel(null)}><SettingsControls settings={settings} onChange={setSettings} models={models} operation={operation} blending={!!blending} disabled={locked} unifiedMemory={system?.selected_device === "mps"} /></ControlDialog>}
     {panel === "expansion" && size && <ExpansionDialog size={size} expansion={expansion} onChange={setExpansion} disabled={locked} onClose={() => setPanel(null)} />}
     {panel === "shortcuts" && <ShortcutsDialog onClose={() => setPanel(null)} />}
+    {panel === "export" && size && <ExportDialog size={size} picture={picture.editImage} onExport={exportPicture} onExportEnlarged={exportEnlarged} onClose={() => setPanel(null)} />}
     {libraryOpen && <LibraryDrawer documents={engine.documents} history={engine.history} onClose={() => setLibraryOpen(false)}
       onDocument={item => void perform(() => openSaved(item))}
       onGeneration={item => void perform(() => openGeneration(item))}
