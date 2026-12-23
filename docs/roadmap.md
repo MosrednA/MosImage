@@ -1,11 +1,15 @@
 # MosImage v2 — Refactor and Upgrade Plan
 
 Status: Active
-Last verified: 2026-12-16
+Last verified: 2026-12-23
 Review by: 2026-11-11
 
 **Target:** Windows desktop, local-first\
 **Primary hardware:** Ryzen 7 9700X, 32 GB RAM, RTX 5070 Ti 16 GB VRAM
+
+**Blend in evaluation completed, 23 December 2026:** the [RMSharmonize LoRA comparison](../benchmarks/BLEND_HARMONIZE_2026-12-23.md) shows that Blend in mainly lacks room for a shadow. A wider area alone gives clear cast shadows in 7 of 10 renders at the same speed; the LoRA makes it 8 of 10 but redraws more of the object. Recommended next step: widen Blend in's area. The LoRA stays optional.
+
+**Kandinsky Flash evaluation completed, 23 December 2026:** the [2B Flash upscaler](../benchmarks/KANDINSKY_FLASH_2026-12-23.md) matches the 4B model behind Export closely in quality and is equal or slightly closer to the source. Beside loaded Klein 9B it takes 5.2 s instead of 8.6 s for a 1664 × 2432 result. Recommended as the replacement in Export; integration is open and needs a memory check at large sizes.
 
 **Export at 2x, 16 December 2026:** Export offers the original size or 2x with added detail by Kandinsky ImageSR 2.0, with a Detail slider (starts at 2) and a before/after preview of any spot. Beside loaded Klein 9B a preview takes about 4 seconds and an 832 × 1216 picture about 9. CUDA only; Apple silicon is untested.
 

@@ -1,5 +1,9 @@
 # Inpainting benchmark fixtures
 
+The [23 December Blend in evaluation](BLEND_HARMONIZE_2026-12-23.md) compares the RMSharmonize LoRA with Blend in as it is on five pasted pictures, with 65 renders. A wider area around the layer brings most of the improvement: clear cast shadows in 7 of 10 renders without the LoRA and 8 of 10 with it. The LoRA is more consistent but redraws more of the object. Nothing is integrated yet.
+
+The [23 December Kandinsky Flash evaluation](KANDINSKY_FLASH_2026-12-23.md) runs the 2B Flash version of the export upscaler on the same six sources, alone and beside loaded Klein 9B, against the app's own 4B route. Quality is nearly the same in the matched crops and fidelity is equal or slightly higher. Beside Klein it takes 5.2 s instead of 8.6 s for the large picture. It is recommended for Export at 2x, but not integrated yet.
+
 The [16 December Kandinsky ImageSR 2.0 evaluation](KANDINSKY_SR_2026-12-16.md) runs the one-step upscaler on the six frozen upscaling sources at creativity 0, 4 and 8, with 59 outputs and a run beside loaded Klein 9B. At levels 0 and 4 it is closer to the source than SeedVR2 in every reconstruction case and keeps faces recognisable. It is the best upscaling candidate so far and now the 2x option in Export.
 
 The [10 December Ideogram 4.6 evaluation](IDEOGRAM46_2026-12-10.md) runs Ideogram's 9.3B edit model in its official NF4 build on all twelve FLUX 3 cases, with plain and magic-prompt captions, against the reproduced Klein 9B renders. All 48 renders succeeded. Ideogram fits the 16 GB card and spells the typography case correctly every time, but cached renders take about three times as long. Without a mask it misplaces the Anna insertion, and it leaves seams in expansion. It is not recommended; Klein 9B stays Quality.
