@@ -1,6 +1,6 @@
 # Kandinsky ImageSR 2.0 Flash — 23 December 2026
 
-Status: local evaluation completed. Recommended as the replacement for the 4B model in Export at 2x; not integrated yet.
+Status: local evaluation completed. Flash replaced the 4B model in Export at 2x the same day; see [Integration](#integration). The tables compare it with the app as it was before.
 
 ## Result
 
@@ -53,16 +53,26 @@ PSNR in dB against the source; higher is closer. It does not measure how natural
 
 Flash ends with a wavelet correction that pulls the low frequencies back to the input, which probably explains part of the gain.
 
-## Integration notes
+## Integration
 
-- `backend/app/models/kandinsky_sr.py` is built around equal tiles of 1024 px. Flash needs the vendor's other route: encode in tiles, run the transformer once on the shared latent, decode in tiles, then the wavelet correction.
-- Its blocks differ in heads and feed-forward width, and there is an extra bridge layer at block 35, so one reusable block on the GPU is not enough.
-- The preview of one spot sees only its own crop, while the export sees the whole latent through 31 × 31 token neighborhoods. Check that preview and export still match.
-- Memory at larger sizes is untested. The vendor reports 8.4 GiB at 4096² and 13.8 GiB at 6144² for Flash alone; the app allows pictures large enough to reach that.
+`backend/app/models/kandinsky_sr.py` is now a port of the Flash route: encode in tiles, one transformer pass over the whole picture, decode in tiles, then the wavelet correction. Measured with the app's code on the same machine:
+
+| Beside Klein 9B, detail 2 | Output | Seconds, opening included | Peak allocated / reserved |
+|---|---|---:|---:|
+| Preview | 1024² | 1.6–3.0 | 9.2 / 10.7 GiB |
+| Man | 1664 × 2432 | 5.4 | 9.0 / 9.6 GiB |
+| Largest export | 8192² | 100 | 10.3 / 10.9 GiB |
+
+- **Same picture as the vendor's code:** 0.1 to 0.2 of 255 difference on average and at most 26, on three pictures up to 3000². A 333 × 190 picture, mostly padding, differs by 0.5. Two causes are known: float32 attention norms and padding before enlarging. The VAE in bfloat16 magnifies tiny input differences: a change of 0.000001 moves single latents by almost 1.
+- **Klein stays loaded** and renders pixel-identically afterwards. No new `nvlddmkm` event.
+- **Preview against export:** they differ by 0.4 to 4.3 of 255 on average at four spots, the same as with 4B (0.0 to 4.3), and look the same side by side. A larger preview crop of 768 px helped at one spot only and took longer, so the crop stays 512 px.
+- **What the largest size needed:** the first version ran out of the 12 GiB budget, then of system memory. The fixes were attention in bands of rows, holding the enlarged input and the result only in parts, and emptying the CUDA cache between stages. The last one took the time from 204 to 100 seconds, because the full card had spilled into system memory.
 
 Not tested: levels other than 0, 2 and 4, 4x, 1x enhancement, the TAEF1 autoencoder, the INT8, W4A8 and GGUF builds, and Apple silicon.
 
 ## Reproduce
+
+The `residency` stage compared the app's 4B route, so run it on commit `a5e9b9d` or earlier; later the app itself runs Flash.
 
 ```powershell
 git clone https://github.com/kandinskylab/kandinsky-image-sr.git models/research-cache/kandinsky-flash/src

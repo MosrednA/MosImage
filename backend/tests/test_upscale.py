@@ -5,10 +5,12 @@ import tempfile
 import unittest
 from io import BytesIO
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import numpy as np
 import torch
+import torch.nn.functional as F
 from fastapi.testclient import TestClient
 from PIL import Image
 from safetensors.torch import save_file
@@ -17,46 +19,129 @@ from app.config import settings
 from app.jobs import JobManager
 from app.main import app
 from app.schemas import MAX_UPSCALE_SIDE, UpscaleRequest
-from app.upscale import SCALE, SOURCE_TILE, run_upscale, split_alpha, tile_starts, tile_weights, upscale_picture
+from app.upscale import run_upscale, split_alpha, upscale_picture
 from tests.test_jobs import wait_for_status
 from tests.test_references import isolated_data, png
 
 
 class PlainUpscaler:
-    """Stands in for the model: gives every enlarged tile back as it came."""
+    """Stands in for the model: doubles every pixel."""
 
     def __enter__(self) -> PlainUpscaler:
         return self
 
     def __exit__(self, *_error: object) -> None: ...
 
-    def upscale(self, tiles, _detail, on_progress):
+    def upscale(self, picture, _detail, on_progress):
         on_progress(1.0)
-        return [tile.cpu() for tile in tiles]
+        return picture.repeat(2, axis=0).repeat(2, axis=1)
 
 
 def without_model():
     return patch("app.models.kandinsky_sr.KandinskyUpscaler", PlainUpscaler)
 
 
+@unittest.skipUnless(torch.cuda.is_available(), "tiles are joined on the GPU")
 class TilingTests(unittest.TestCase):
-    def test_tiles_cover_every_side_and_stay_inside(self) -> None:
-        self.assertEqual(tile_starts(300), [0])
-        self.assertEqual(tile_starts(512), [0])
-        self.assertEqual(tile_starts(1024), [0, 384, 512])
-        for length in (513, 896, 897, 1216, 4096):
-            starts = tile_starts(length)
-            self.assertEqual(starts[-1] + SOURCE_TILE, length)
-            self.assertTrue(all(0 < later - earlier <= 384 for earlier, later in zip(starts, starts[1:])))
+    def test_tiles_cover_every_side_with_weights_that_add_up_to_one(self) -> None:
+        from app.models.kandinsky_sr import TOKEN, VAE_TILE, tile_starts, tile_weights
 
-    def test_tile_weights_add_up_to_one_everywhere(self) -> None:
-        for length in (512, 513, 1024, 1216):
-            starts = tile_starts(length)
-            total = np.zeros(length * SCALE)
-            for start, weight in zip(starts, tile_weights(starts, length)):
-                self.assertTrue(np.isfinite(weight).all())
-                total[start * SCALE:(start + SOURCE_TILE) * SCALE] += weight
-            np.testing.assert_allclose(total, 1, atol=1e-5)
+        for length in (496, 1024, 1040, 1664, 2432, 3008, 8192):
+            starts, size = tile_starts(length)
+            self.assertLessEqual(size, VAE_TILE)
+            self.assertEqual((starts[0], starts[-1] + size), (0, length))
+            self.assertTrue(all(start % TOKEN == 0 for start in starts))
+            total = torch.zeros(length, device="cuda")
+            for start, weight in zip(starts, tile_weights(starts, size, length), strict=True):
+                self.assertTrue(bool(weight.isfinite().all()))
+                total[start:start + size] += weight
+            torch.testing.assert_close(total, torch.ones_like(total), atol=1e-5, rtol=0)
+
+    def test_parts_equal_the_whole_enlarged_picture(self) -> None:
+        from app.models.kandinsky_sr import Enlarged
+
+        picture = np.random.default_rng(0).integers(0, 256, (301, 420, 3), dtype=np.uint8)
+        enlarged = Enlarged(picture)
+        self.assertEqual((enlarged.height, enlarged.width, enlarged.full_height, enlarged.full_width), (602, 840, 608, 848))
+        whole = enlarged.part(slice(0, 608), slice(0, 848))
+        for rows, columns in ((slice(0, 200), slice(0, 848)), (slice(161, 402), slice(320, 640)), (slice(577, 608), slice(800, 848))):
+            torch.testing.assert_close(enlarged.part(rows, columns), whole[..., rows, columns], atol=1e-5, rtol=0)
+
+    def test_a_large_picture_comes_through_a_neutral_model_without_seams(self) -> None:
+        """Stubs for the VAE and the network that change nothing leave only the tiling and the colour step."""
+        from app.models import kandinsky_sr
+
+        class NeutralVae:
+            config = SimpleNamespace(scaling_factor=1.0)
+
+            def encode(self, pixels):
+                blocks = F.avg_pool2d(pixels.float(), kandinsky_sr.LATENT).mean(1, keepdim=True).repeat(1, kandinsky_sr.LATENT_CHANNELS, 1, 1)
+                return SimpleNamespace(latent_dist=SimpleNamespace(mode=lambda: blocks))
+
+            def decode(self, latent):
+                return SimpleNamespace(sample=F.interpolate(latent[:, :3].float(), scale_factor=kandinsky_sr.LATENT, mode="nearest"))
+
+        model = object.__new__(kandinsky_sr.KandinskyUpscaler)
+        model.vae = NeutralVae()
+        model._velocity = lambda latent, _level, _on_progress: torch.zeros_like(latent)
+        ramp = np.linspace(20, 235, 700)[None, :, None] * np.ones((1330, 1, 3))
+        progress: list[float] = []
+        result = model.upscale(ramp.astype(np.uint8), 2, progress.append)
+        self.assertEqual(result.shape, (2660, 1400, 3))
+        expected = np.asarray(Image.fromarray(ramp.astype(np.uint8)).resize((1400, 2660), Image.Resampling.BILINEAR), dtype=int)
+        self.assertLessEqual(int(np.abs(result - expected).max()), 6)
+        # The picture is the same in every row, so any seam between bands would show here.
+        self.assertLessEqual(int(np.ptp(result.astype(int), axis=0).max()), 4)
+        self.assertEqual((progress, progress[-1]), (sorted(progress), 1.0))
+
+
+@unittest.skipUnless(torch.cuda.is_available(), "the network runs on the GPU")
+class NetworkTests(unittest.TestCase):
+    def test_bands_give_what_the_whole_picture_gives(self) -> None:
+        from app.models import kandinsky_sr
+
+        torch.manual_seed(0)
+        with torch.inference_mode(), torch.device("cuda"):
+            block = kandinsky_sr.UpscaleBlock(2, 64)
+            block.visual_modulation_table.normal_(0, 0.1)
+            block.xattn_bias_table.normal_(0, 0.1)
+            grid = kandinsky_sr.Grid.of(77, 35)
+            start = torch.randn(77, 35, kandinsky_sr.MODEL_DIM)
+            whole, banded = start.clone(), start.clone()
+            block(whole, grid, 7)
+            with patch.object(kandinsky_sr, "BAND_TOKENS", 35 * kandinsky_sr.CHUNK):
+                self.assertEqual(len(grid.bands()), 5)
+                block(banded, grid, 7)
+        self.assertGreater(float((whole - start).abs().max()), 0.1)
+        torch.testing.assert_close(banded, whole, atol=0.02, rtol=0)
+
+    def test_every_patch_sees_a_full_window_inside_the_picture(self) -> None:
+        from app.models.kandinsky_sr import WINDOW, attention_spans
+
+        for length in (WINDOW, 40, 77):
+            seen = []
+            for span in attention_spans(length, "cpu"):
+                self.assertTrue(0 <= span.low <= span.start and span.stop <= span.high <= length)
+                self.assertTrue(bool((span.mask.sum(1) == WINDOW).all()))
+                seen += range(span.start, span.stop)
+            self.assertEqual(seen, list(range(length)))
+
+    def test_colours_follow_the_reference_whatever_the_bands(self) -> None:
+        from app.models.kandinsky_sr import Enlarged, with_colours_of
+
+        torch.manual_seed(0)
+        blocks = np.random.default_rng(0).integers(40, 200, (5, 6, 3), dtype=np.uint8).repeat(50, 0).repeat(50, 1)
+        reference = Enlarged(blocks)
+        target = reference.part(slice(0, reference.full_height), slice(0, reference.full_width))
+        picture = (target * 0.6 + 0.3 + 0.02 * torch.randn_like(target)).clamp(0, 1)
+        whole = with_colours_of(reference, [picture])
+        self.assertEqual(whole.shape, (500, 600, 3))
+        for size in (20, 77, 300):
+            self.assertLessEqual(int(np.abs(whole.astype(int) - with_colours_of(reference, picture.split(size, dim=2))).max()), 1)
+        off = (picture[0, :, :500, :600].mean((1, 2)) - target[0, :, :500, :600].mean((1, 2))).abs().max()
+        restored = np.abs(whole.mean((0, 1)) / 255 - target[0, :, :500, :600].mean((1, 2)).cpu().numpy()).max()
+        self.assertGreater(float(off), 0.05)
+        self.assertLess(float(restored), 0.01)
 
 
 class AlphaTests(unittest.TestCase):
@@ -75,17 +160,7 @@ class AlphaTests(unittest.TestCase):
             self.assertAlmostEqual(channel, expected, delta=6)
 
 
-@unittest.skipUnless(torch.cuda.is_available(), "tiles are prepared on the GPU")
 class UpscaleTests(unittest.TestCase):
-    def test_tiles_join_without_seams_at_twice_the_size(self) -> None:
-        ramp = np.linspace(0, 255, 700)[None, :, None] * np.ones((530, 1, 3))
-        picture = Image.fromarray(ramp.astype(np.uint8))
-        with without_model():
-            result = upscale_picture(picture, 2, MagicMock())
-        self.assertEqual(result.size, (1400, 1060))
-        difference = np.abs(np.asarray(result, dtype=int) - np.asarray(picture.resize(result.size, Image.Resampling.BILINEAR), dtype=int))
-        self.assertLessEqual(difference.max(), 2)
-
     def test_small_and_transparent_pictures_keep_their_shape(self) -> None:
         picture = Image.new("RGBA", (90, 40), (0, 0, 0, 0))
         picture.paste((200, 100, 50, 255), (0, 0, 45, 40))
@@ -112,7 +187,7 @@ class UpscaleTests(unittest.TestCase):
 class WeightsFileTests(unittest.TestCase):
     @unittest.skipUnless(torch.cuda.is_available(), "weights are read through pinned memory")
     def test_one_module_takes_the_weights_of_each_block_in_turn(self) -> None:
-        from app.models.kandinsky_sr import WeightsFile
+        from app.models.kandinsky_sr import WeightsFile, stored_size
 
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "weights.safetensors"
@@ -120,7 +195,7 @@ class WeightsFileTests(unittest.TestCase):
                       for index in range(4) for name, shape in (("weight", (3, 5)), ("bias", (3,)))}
             save_file(blocks, path)
             module = torch.nn.Linear(5, 3, device="cuda", dtype=torch.bfloat16).requires_grad_(False)
-            weights = WeightsFile(path)
+            weights = WeightsFile(path, stored_size(module))
             try:
                 for index in range(4):
                     weights.load(module, f"blocks.{index}.")

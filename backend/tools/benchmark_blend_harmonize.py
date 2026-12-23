@@ -20,6 +20,7 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import time
+from typing import Literal
 
 ROOT = Path(__file__).resolve().parents[2]
 RESEARCH = ROOT / "models/research-cache/rmsharmonize"
@@ -28,7 +29,7 @@ os.environ["MOSIMAGE_LORA_DIR"] = str(RESEARCH)
 sys.path.insert(0, str(ROOT / "backend"))
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 OUTPUT = ROOT / "data/blend-harmonize-2026-12-23"
 SCENES = ROOT / "benchmarks/fixtures/v1"
@@ -62,7 +63,8 @@ class Arm:
     lora: bool
     strength: float
     trained_prompt: bool
-    wide_mask: bool
+    # Which of the areas `prepare` makes.
+    area: Literal["mask", "mask-wide", "mask-medium", "mask-low"]
 
 
 CASES = (
@@ -74,22 +76,34 @@ CASES = (
 )
 # Without a LoRA first, so it is attached once.
 ARMS = (
-    Arm("app", False, APP_STRENGTH, False, False),
-    Arm("plain-full", False, 1.0, True, False),
+    Arm("app", False, APP_STRENGTH, False, "mask"),
+    Arm("plain-full", False, 1.0, True, "mask"),
     # The wider mask on its own, so its effect is not credited to the LoRA.
-    Arm("app-wide", False, APP_STRENGTH, False, True),
-    Arm("plain-full-wide", False, 1.0, True, True),
-    Arm("lora-0.6", True, APP_STRENGTH, True, False),
-    Arm("lora-full", True, 1.0, True, False),
-    Arm("lora-0.6-wide", True, APP_STRENGTH, True, True),
-    Arm("lora-full-wide", True, 1.0, True, True),
+    Arm("app-wide", False, APP_STRENGTH, False, "mask-wide"),
+    Arm("plain-full-wide", False, 1.0, True, "mask-wide"),
+    Arm("lora-0.6", True, APP_STRENGTH, True, "mask"),
+    Arm("lora-full", True, 1.0, True, "mask"),
+    Arm("lora-0.6-wide", True, APP_STRENGTH, True, "mask-wide"),
+    Arm("lora-full-wide", True, 1.0, True, "mask-wide"),
 )
+# Shapes for the wider area, to relight less of the scene around the object.
+SHAPES = (Arm("app-medium", False, APP_STRENGTH, False, "mask-medium"), Arm("app-low", False, APP_STRENGTH, False, "mask-low"))
 
 
 def footprint(alpha: Image.Image, grow: float, soften: float) -> Image.Image:
-    """`layerFootprint` in frontend/src/layers/bitmaps.ts."""
+    """The area Blend in used before this evaluation."""
     grown = alpha.filter(ImageFilter.GaussianBlur(grow / 2)).point(lambda value: 255 if value > 8 else 0)
     return grown.filter(ImageFilter.GaussianBlur(soften))
+
+
+def staged_footprint(alpha: Image.Image, grow: float, drop: float) -> Image.Image:
+    """`footprintPixels` in frontend/src/layers/bitmaps.ts: grown in small steps first, so thin parts are not blurred away, and moved down by `drop`."""
+    grown = alpha.point(lambda value: 255 if value > 8 else 0)
+    for share in (0.125, 0.125, 0.25, 0.5):
+        grown = grown.filter(ImageFilter.GaussianBlur(grow * share / 2)).point(lambda value: 255 if value > 8 else 0)
+    lowered = Image.new("L", grown.size)
+    lowered.paste(grown, (0, round(drop)))
+    return lowered
 
 
 def prepare() -> None:
@@ -115,6 +129,10 @@ def prepare() -> None:
         footprint(alpha, grow, grow / 2).save(folder / f"{case.name}-mask.png")
         # Room for a shadow, as if the user had widened the area with the brush.
         footprint(alpha, grow * 3.5, grow / 2).save(folder / f"{case.name}-mask-wide.png")
+        reach = max(size)
+        staged_footprint(alpha, reach * 0.12, 0).filter(ImageFilter.GaussianBlur(grow / 2)).save(folder / f"{case.name}-mask-medium.png")
+        low = ImageChops.lighter(staged_footprint(alpha, reach * 0.15, reach * 0.09), staged_footprint(alpha, reach * 0.06, 0))
+        low.filter(ImageFilter.GaussianBlur(grow / 2)).save(folder / f"{case.name}-mask-low.png")
     sheet = Image.new("RGB", (420 * len(CASES), 840))
     for index, case in enumerate(CASES):
         sheet.paste(Image.open(folder / f"{case.name}.png").resize((420, 420)), (index * 420, 0))
@@ -151,9 +169,9 @@ def render(seed: int, names: tuple[str, ...], arms: tuple[str, ...]) -> None:
     results = OUTPUT / "results.json"
     records: dict[str, dict[str, object]] = json.loads(results.read_text(encoding="utf-8")) if results.exists() else {}
     try:
-        for arm in (item for item in ARMS if item.name in arms):
+        for arm in (item for item in (*ARMS, *SHAPES) if item.name in arms):
             for case in (item for item in CASES if item.name in names):
-                source, mask = inputs / f"{case.name}.png", inputs / f"{case.name}-mask{'-wide' if arm.wide_mask else ''}.png"
+                source, mask = inputs / f"{case.name}.png", inputs / f"{case.name}-{arm.area}.png"
                 prompt = TRAINED_PROMPT.format(subject=case.subject) if arm.trained_prompt else APP_PROMPT
                 request = InpaintForm(prompt=f"rmsharmonize, {prompt}" if arm.lora else prompt, seed=seed, strength=arm.strength,
                                       blend_feather=0, loras=[LoraChoice(name=LORA)] if arm.lora else [])
@@ -222,7 +240,7 @@ def main() -> None:
     parser.add_argument("--stage", choices=("prepare", "render", "sheets"), required=True)
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--cases", nargs="+", choices=[case.name for case in CASES], default=[case.name for case in CASES])
-    parser.add_argument("--arms", nargs="+", choices=[arm.name for arm in ARMS], default=[arm.name for arm in ARMS])
+    parser.add_argument("--arms", nargs="+", choices=[arm.name for arm in (*ARMS, *SHAPES)], default=[arm.name for arm in ARMS])
     args = parser.parse_args()
     OUTPUT.mkdir(parents=True, exist_ok=True)
     if args.stage == "prepare":

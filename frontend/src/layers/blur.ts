@@ -4,9 +4,6 @@
  * CSS `blur(sigma)` filter draws, and like it they treat outside pixels as empty.
  */
 
-/** Whether this browser's 2D canvas applies CSS filters such as `blur()`. */
-export const CANVAS_FILTER = typeof CanvasRenderingContext2D !== "undefined" && "filter" in CanvasRenderingContext2D.prototype;
-
 /** Blurs one 8-bit channel, such as alpha, with a Gaussian of standard deviation `sigma` px. */
 export function blurChannel(values: Uint8ClampedArray, width: number, height: number, sigma: number): Uint8ClampedArray {
   if (values.length !== width * height) throw new Error("Channel size does not match its dimensions.");

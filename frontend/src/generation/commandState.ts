@@ -44,7 +44,7 @@ export function commandHint(state: CommandState): string {
   if (operation === "sketch") return sketchHint(state.sketchScope, state.hasSketch, referenceNames);
   if (operation === "faces") return facesHint(state.hasMask, referenceNames, state.faceMode, state.facePicks);
   if (operation === "enhance") return enhanceHint(state.hasMask);
-  if (state.blendingName !== null && state.hasMask) return `Blending “${state.blendingName}” in: the AI redraws it and its edges to fit the scene. Widen the area with the brush if needed.`;
+  if (state.blendingName !== null && state.hasMask) return `Blending “${state.blendingName}” in: the AI redraws it and the area around it, with room for its shadow. Adjust the area with the brush if needed.`;
   const asLayer = state.hasImage && operation !== "expand" && !isWholeImage(operation) ? " Apply adds the result as a new layer." : "";
   return operationHint(operation, state.hasImage, state.hasMask, state.tool, referenceNames) + asLayer;
 }

@@ -1,7 +1,7 @@
 import { LayerRecord, fileUrl } from "../api";
 import { ImageBox, maskBounds } from "../canvas/context";
 import { ImageSize } from "../canvas/coordinates";
-import { CANVAS_FILTER, blurChannel } from "./blur";
+import { blurChannel } from "./blur";
 import { Placement } from "./geometry";
 
 const images = new Map<string, Promise<HTMLImageElement>>();
@@ -507,53 +507,70 @@ function drawLayer(context: CanvasRenderingContext2D, layer: FlatLayer, opacity:
   context.restore();
 }
 
+/** Footprints are worked out at this many px at most: they are soft, so more only takes longer. */
+const FOOTPRINT_SIDE = 1024;
 /**
- * Where a layer shows on the canvas, grown by `grow` px and softened by
- * `soften` px, as a greyscale selection mask: what "Blend in" lets the AI redo.
+ * Room around a layer for Blend in, as shares of its longest side: a rim all
+ * around, and a wider area moved down for the shadow it casts. More room above
+ * only relights the scene (benchmarks/BLEND_HARMONIZE_2026-12-23.md).
  */
-export async function layerFootprint(size: ImageSize, layer: FlatLayer, grow: number, soften: number): Promise<Blob> {
-  const drawn = blankCanvas(size.width, size.height);
-  // Read back in script where the canvas cannot blur; a draw source otherwise.
-  drawLayer(drawn.getContext("2d", CANVAS_FILTER ? undefined : { willReadFrequently: true })!, layer, 1);
-  if (!CANVAS_FILTER) {
-    const context = drawn.getContext("2d")!;
-    const pixels = context.getImageData(0, 0, size.width, size.height);
-    footprintPixels(pixels.data, size.width, size.height, grow, soften);
-    context.putImageData(pixels, 0, 0);
-    return canvasBlob(drawn);
-  }
-  const shape = blankCanvas(size.width, size.height);
-  const context = shape.getContext("2d", { willReadFrequently: true })!;
-  // Blurring and then keeping every touched pixel grows the shape by about the blur radius.
-  context.filter = `blur(${grow / 2}px)`;
-  context.drawImage(drawn, 0, 0);
-  context.filter = "none";
-  const pixels = context.getImageData(0, 0, size.width, size.height);
-  thresholdAlpha(pixels.data, 8);
-  context.putImageData(pixels, 0, 0);
+const RIM = 0.06, SHADOW = 0.15, SHADOW_DROP = 0.09, SOFTEN = 0.03;
+/** Smaller layers get the room of one this long, in px. */
+const MIN_REACH = 130;
 
+/**
+ * Where a layer shows on the canvas with room around it for its shadow, as a
+ * greyscale selection mask: what "Blend in" lets the AI redo.
+ */
+export async function layerFootprint(size: ImageSize, layer: FlatLayer): Promise<Blob> {
+  const scale = Math.min(1, FOOTPRINT_SIDE / Math.max(size.width, size.height));
+  const small = blankCanvas(Math.max(1, Math.round(size.width * scale)), Math.max(1, Math.round(size.height * scale)));
+  const context = small.getContext("2d", { willReadFrequently: true })!;
+  context.scale(small.width / size.width, small.height / size.height);
+  drawLayer(context, layer, 1);
+  const pixels = context.getImageData(0, 0, small.width, small.height);
+  footprintPixels(pixels.data, small.width, small.height);
+  context.putImageData(pixels, 0, 0);
   const selection = blankCanvas(size.width, size.height);
   const output = selection.getContext("2d")!;
   output.fillStyle = "black";
   output.fillRect(0, 0, size.width, size.height);
-  output.filter = `blur(${soften}px)`;
-  output.drawImage(shape, 0, 0);
+  output.drawImage(small, 0, 0, size.width, size.height);
   return canvasBlob(selection);
 }
 
-/**
- * `layerFootprint` without canvas filters, for WebKit: turns RGBA layer pixels
- * in place into the grown and softened greyscale footprint of their alpha.
- */
-export function footprintPixels(data: Uint8ClampedArray, width: number, height: number, grow: number, soften: number): void {
-  const alpha = new Uint8ClampedArray(width * height);
-  for (let pixel = 0; pixel < alpha.length; pixel += 1) alpha[pixel] = data[pixel * 4 + 3];
-  const grown = blurChannel(alpha, width, height, grow / 2).map(value => value > 8 ? 255 : 0);
-  const footprint = blurChannel(grown, width, height, soften);
+/** Turns RGBA layer pixels in place into the greyscale footprint of what they show. */
+export function footprintPixels(data: Uint8ClampedArray, width: number, height: number): void {
+  const shape = new Uint8ClampedArray(width * height);
+  let left = width, right = -1, top = height, bottom = -1;
+  for (let pixel = 0; pixel < shape.length; pixel += 1) {
+    if (data[pixel * 4 + 3] <= 8) continue;
+    shape[pixel] = 255;
+    const x = pixel % width, y = Math.floor(pixel / width);
+    left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y);
+  }
+  // What shows counts, not the size of the bitmap it is cut out of.
+  const reach = Math.max(MIN_REACH, right - left, bottom - top);
+  const area = grownShape(shape, width, height, reach * RIM);
+  const shadow = grownShape(shape, width, height, reach * SHADOW);
+  const drop = Math.round(reach * SHADOW_DROP) * width;
+  for (let pixel = drop; pixel < area.length; pixel += 1) if (shadow[pixel - drop]) area[pixel] = 255;
+  const footprint = blurChannel(area, width, height, reach * SOFTEN);
   for (let pixel = 0; pixel < footprint.length; pixel += 1) {
     data[pixel * 4] = data[pixel * 4 + 1] = data[pixel * 4 + 2] = footprint[pixel];
     data[pixel * 4 + 3] = 255;
   }
+}
+
+/** The shape with about `room` px added on every side. */
+function grownShape(shape: Uint8ClampedArray, width: number, height: number, room: number): Uint8ClampedArray {
+  let grown = shape;
+  // Blurring and keeping every touched pixel grows a shape by about twice the blur.
+  // Small steps come first, so a wide blur cannot wipe out thin parts.
+  for (const share of [1 / 8, 1 / 8, 1 / 4, 1 / 2]) {
+    grown = blurChannel(grown, width, height, room * share / 2).map(value => value > 8 ? 255 : 0);
+  }
+  return grown;
 }
 
 /** Makes every pixel with more than `cutoff` alpha fully white and the rest transparent. */

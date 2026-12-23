@@ -111,7 +111,7 @@ For manual setup, troubleshooting a CPU-only PyTorch install and every runtime o
 | FLUX.2 Klein 9B (BF16, 8-bit or 4-bit) | Quality preset on a Mac | Non-commercial licence |
 | FLUX.2 Klein 4B (BF16, 8-bit or 4-bit) | Fast preset on a Mac | Commercially licensed |
 | FLUX.2 Klein 4B BF16 | On Windows for GPUs without NVFP4 support | Advanced controls |
-| Kandinsky ImageSR 2.0 | Export at 2x with added detail | NVIDIA GPUs only; MIT licence; downloads 8 GB on first use |
+| Kandinsky ImageSR 2.0 Flash | Export at 2x with added detail | NVIDIA GPUs only; MIT licence; downloads 4 GB on first use |
 | SAM 2.1 Tiny | Click selection and layer cut-outs | Runs on the CPU |
 | Grounding DINO tiny | Find, Subject and face detection | Runs on the CPU |
 | ViTMatte small | Soft edges for Subject and Remove background | Runs on the CPU |

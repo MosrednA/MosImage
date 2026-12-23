@@ -554,7 +554,7 @@ export default function App() {
       await layers.setMask(id, invertMask(current), "Invert layer mask");
     } catch (err) { setError(errorMessage(err)); }
   }
-  /** Selects where a layer shows, a little wider, so the AI can redraw it to fit the scene. */
+  /** Selects where a layer shows, with room for its shadow, so the AI can redraw it to fit the scene. */
   async function blendLayerIn(id: string) {
     const layer = layers.layers.find(item => item.id === id);
     if (!layer || !size || locked) return;
@@ -563,9 +563,7 @@ export default function App() {
       await layers.settled();
       const image = await loadImage(fileUrl(layer.image_url));
       const layerMask = await shownMask(layer);
-      const reach = Math.max(layer.width * Math.abs(layer.scale_x), layer.height * Math.abs(layer.scale_y));
-      const grow = Math.round(Math.min(48, Math.max(8, reach * 0.06)));
-      const footprint = await layerFootprint(size, { ...layer, image, mask: layerMask }, grow, grow / 2);
+      const footprint = await layerFootprint(size, { ...layer, image, mask: layerMask });
       layers.select(null); selection.show(URL.createObjectURL(footprint));
       setBlendTarget(id); setOperation("replace"); setTool("brush");
       setSettings(current => ({ ...current, prompt: BLEND_PROMPT }));

@@ -8,7 +8,7 @@ export const DEFAULT_DETAIL = 2;
 export const UPSCALE = 2;
 /** The longest side the engine enlarges. */
 export const MAX_UPSCALE_SIDE = 4096;
-/** A preview enlarges one tile of the model, its quickest unit of work. */
+/** Small enough to be quick. The export sees more around the same spot, which changes only the finest texture. */
 const PREVIEW_SIDE = 512;
 const POLL_INTERVAL = 250;
 

@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { changeMaskPixels, editedLayerPixels, footprintPixels, luminanceToAlpha, thresholdAlpha, unmaskedLayerPixels } from "./bitmaps";
 
+/** The footprint of an opaque rectangle on an empty canvas. */
+function footprintOf(width: number, height: number, left: number, top: number, wide: number, high: number) {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = top; y < top + high; y += 1) for (let x = left; x < left + wide; x += 1) data[(y * width + x) * 4 + 3] = 255;
+  footprintPixels(data, width, height);
+  return { data, grey: (x: number, y: number) => data[(y * width + x) * 4] };
+}
+
 describe("layer bitmaps", () => {
   it("stores greyscale mask coverage in alpha over white", () => {
     const data = new Uint8ClampedArray([0, 0, 0, 255, 128, 128, 128, 255, 255, 255, 255, 255]);
@@ -14,19 +22,29 @@ describe("layer bitmaps", () => {
     expect(Array.from(data)).toEqual([255, 255, 255, 0, 255, 255, 255, 0, 255, 255, 255, 255, 255, 255, 255, 255]);
   });
 
-  it("grows and softens a footprint without canvas filters", () => {
-    const width = 30, height = 30;
-    const data = new Uint8ClampedArray(width * height * 4);
-    for (let y = 10; y < 20; y += 1) for (let x = 10; x < 20; x += 1) data[(y * width + x) * 4 + 3] = 255;
-    footprintPixels(data, width, height, 8, 2);
-    const grey = (x: number, y: number) => data[(y * width + x) * 4];
-    expect(grey(15, 15)).toBe(255);
-    // Grown by about the blur radius, then softened at the new edge.
-    expect(grey(8, 15)).toBeGreaterThan(128);
-    expect(grey(5, 15)).toBeGreaterThan(0);
-    expect(grey(5, 15)).toBeLessThan(255);
+  it("leaves room for a shadow around what a layer shows", () => {
+    const { grey, data } = footprintOf(600, 600, 200, 200, 200, 200);
+    expect(grey(300, 300)).toBe(255);
+    // Every edge of the layer is inside, with a soft rim above it.
+    for (const [x, y] of [[300, 200], [200, 300], [399, 300], [300, 399]]) expect(grey(x, y)).toBeGreaterThan(220);
+    expect(grey(300, 170)).toBe(0);
+    // More to the sides, and most below.
+    expect(grey(180, 320)).toBeGreaterThan(200);
+    expect(grey(300, 435)).toBeGreaterThan(200);
+    expect(grey(300, 480)).toBe(0);
     expect(grey(0, 0)).toBe(0);
     expect(data[3]).toBe(255);
+  });
+
+  it("keeps a thin layer inside its footprint", () => {
+    const { grey } = footprintOf(400, 400, 200, 50, 2, 300);
+    for (const y of [60, 200, 340]) expect(grey(200, y)).toBeGreaterThan(240);
+    expect(grey(225, 250)).toBeGreaterThan(128);
+  });
+
+  it("selects nothing for a layer that shows nothing", () => {
+    const { data } = footprintOf(20, 20, 0, 0, 0, 0);
+    expect(Array.from(data).every((value, index) => value === (index % 4 === 3 ? 255 : 0))).toBe(true);
   });
 
   it("preserves AI additions outside a layer's silhouette while keeping background cut out", () => {
