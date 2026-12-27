@@ -1,4 +1,4 @@
-import { LoraChoice, ModelInfo, RuntimeMode } from "../api";
+import { CutoutModel, LoraChoice, ModelInfo, RuntimeMode } from "../api";
 import { ASPECT_PRESETS, AspectPreset, aspectPresetFor } from "../generation/aspectRatios";
 import { GENERATION_PRESETS, GenerationPreset, presetForModel } from "../generation/presets";
 import { ChosenLora } from "../generation/loras";
@@ -7,14 +7,14 @@ import { LoraControls } from "./LoraControls";
 
 export interface EditorSettings {
   preset: GenerationPreset; model_name: string; prompt: string;
-  runtime_mode: RuntimeMode; seed: string; steps: number; guidance: number;
+  runtime_mode: RuntimeMode; cutout_model: CutoutModel; seed: string; steps: number; guidance: number;
   width: number; height: number; strength: number; count: number;
   context_padding: number; scene_context: string;
   consistency_lora: boolean; specialized_outpaint: boolean; detail_crop: boolean;
   loras: ChosenLora[];
 }
 export const defaultSettings: EditorSettings = {
-  preset: "quality", model_name: "flux2-klein-9b-nvfp4", prompt: "", runtime_mode: "balanced",
+  preset: "quality", model_name: "flux2-klein-9b-nvfp4", prompt: "", runtime_mode: "balanced", cutout_model: "multimatte",
   seed: "", steps: 4, guidance: 1, width: 1024, height: 1024, strength: 1, count: 1,
   context_padding: 320, scene_context: "",
   consistency_lora: false, specialized_outpaint: false, detail_crop: false,
@@ -90,6 +90,12 @@ export function SettingsControls({ settings, onChange, models, operation, blendi
           ? <p>The original BF16 weights, on the Apple silicon GPU. Smaller and about twice as fast as 9B, under a commercial-friendly licence.</p>
           : <p>The original BF16 weights of 4B, for GPUs without NVFP4 support. Slower and larger than NVFP4.</p>)}
         {!unifiedMemory && <label>Memory usage<select value={settings.runtime_mode} onChange={event => onChange({ ...settings, runtime_mode: event.target.value as RuntimeMode })}><option value="balanced">Balanced</option><option value="safe">Lower VRAM</option><option value="performance">GPU resident</option></select></label>}
+        <label>Cutout model<select aria-label="Cutout model" value={settings.cutout_model} onChange={event => onChange({ ...settings, cutout_model: event.target.value as CutoutModel })}><option value="multimatte">MultiMatte (SAM 3)</option><option value="classic">Classic (SAM 2.1 + ViTMatte)</option></select></label>
+        {settings.cutout_model === "multimatte"
+          ? <p>{unifiedMemory
+            ? "Fast SAM 3 alpha matting on Apple silicon GPU. Stronger full-subject coverage; slightly softer on fine curly hair."
+            : "Fast SAM 3 alpha matting on GPU (~0.7 s). Offloads to RAM between cutouts so Klein stays resident; slightly softer on fine curly hair."}</p>
+          : <p>CPU cutout with 1024 px ViTMatte hair-edge refinement. Slower (~4 s), but uses no GPU memory.</p>}
         <div className="settings-grid"><label>Steps<input type="number" min="1" max="100" disabled={options.specialized_outpaint} value={options.specialized_outpaint ? 4 : settings.steps} onChange={event => onChange({ ...settings, steps: Number(event.target.value) })} /></label><label>Guidance<input type="number" min="0" max="30" step="0.1" disabled={options.specialized_outpaint} value={options.specialized_outpaint ? 1 : settings.guidance} onChange={event => onChange({ ...settings, guidance: Number(event.target.value) })} /></label></div>
         <label>Seed<input type="number" min="0" max="4294967295" placeholder="Random" value={settings.seed} onChange={event => onChange({ ...settings, seed: event.target.value })} /></label>
         {task === "text-to-image" && <div className="settings-grid"><label>Width<input type="number" min="256" max="2048" step="32" value={settings.width} onChange={event => onChange({ ...settings, width: Number(event.target.value) })} /></label><label>Height<input type="number" min="256" max="2048" step="32" value={settings.height} onChange={event => onChange({ ...settings, height: Number(event.target.value) })} /></label></div>}

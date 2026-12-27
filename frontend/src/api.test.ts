@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, EngineUnreachableError, checkHealth, listModels } from "./api";
+import { ApiError, EngineUnreachableError, checkHealth, cutoutSubject, listModels } from "./api";
 import { ENGINE_UNREACHABLE } from "./errors";
 
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -39,5 +39,20 @@ describe("requests to the engine", () => {
     await checkHealth();
     expect(fetcher.mock.calls[0][0]).toMatch(/\/api\/health$/);
     expect(fetcher.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("sends the selected cutout model when cutting out a subject", async () => {
+    const fetcher = vi.fn(async (_url: string, _init?: RequestInit) =>
+      new Response(JSON.stringify({ id: "job-1", kind: "select", status: "queued" })));
+    vi.stubGlobal("fetch", fetcher);
+    const file = new File(["img"], "photo.png", { type: "image/png" });
+
+    await cutoutSubject(file);
+    const defaultForm = fetcher.mock.calls[0][1]?.body as FormData;
+    expect(JSON.parse(String(defaultForm.get("parameters")))).toEqual({ text: "", model: "multimatte" });
+
+    await cutoutSubject(file, "the dog", "classic");
+    const classicForm = fetcher.mock.calls[1][1]?.body as FormData;
+    expect(JSON.parse(String(classicForm.get("parameters")))).toEqual({ text: "the dog", model: "classic" });
   });
 });

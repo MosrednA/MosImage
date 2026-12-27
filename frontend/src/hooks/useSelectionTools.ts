@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { JobResponse, LayerRecord, SelectionPoint, cutoutSubject, selectByText, selectObject } from "../api";
+import { CutoutModel, JobResponse, LayerRecord, SelectionPoint, cutoutSubject, selectByText, selectObject } from "../api";
 import { JobExtras } from "../generation/submission";
 import { useLayers } from "./useLayers";
 
@@ -9,6 +9,7 @@ const MAX_POINTS = 24;
 interface Options {
   source: File | null;
   locked: boolean;
+  cutoutModel: CutoutModel;
   /** The layer whose mask the tools edit, if any; otherwise they select on the picture. */
   activeLayer: LayerRecord | null;
   layers: Pick<ReturnType<typeof useLayers>, "layers" | "activeId" | "settled" | "setMask">;
@@ -22,7 +23,7 @@ interface Options {
 }
 
 /** The selection on the picture and the object points on a masked layer, with the tools that make them. */
-export function useSelectionTools({ source, locked, activeLayer, layers, perform, queued, picture, layerFile, setError, onClear }: Options) {
+export function useSelectionTools({ source, locked, cutoutModel, activeLayer, layers, perform, queued, picture, layerFile, setError, onClear }: Options) {
   const [mask, setMask] = useState<Blob | null>(null);
   const [maskUrl, setMaskUrl] = useState<string | null>(null);
   const [points, setPoints] = useState<SelectionPoint[]>([]);
@@ -98,14 +99,14 @@ export function useSelectionTools({ source, locked, activeLayer, layers, perform
     if (!layer || locked) return;
     await perform(async () => {
       await layers.settled();
-      queued(await cutoutSubject(await layerFile(layer)), null, { layerId: layer.id, maskLabel: "Remove background" }); setLayerPoints([]);
+      queued(await cutoutSubject(await layerFile(layer), "", cutoutModel), null, { layerId: layer.id, maskLabel: "Remove background" }); setLayerPoints([]);
     });
   }
   /** Selects the main subject; while masking a layer, keeps only the subject on the layer. */
   async function selectSubject() {
     if (!source || locked) return;
     if (activeLayer) { await removeLayerBackground(activeLayer.id); return; }
-    await perform(async () => { queued(await cutoutSubject(await picture()), null); setPoints([]); });
+    await perform(async () => { queued(await cutoutSubject(await picture(), "", cutoutModel), null); setPoints([]); });
   }
 
   return {

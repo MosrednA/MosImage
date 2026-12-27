@@ -14,6 +14,7 @@ from .config import settings
 from .detection import Detection, detector, strongest
 from .jobs import JobControl, SelectionResult
 from .matting import matter
+from .multimatte import multimatter
 from .schemas import CutoutRequest, SelectionRequest, TextSelectionRequest
 
 if TYPE_CHECKING:
@@ -89,9 +90,17 @@ class ObjectSelector:
     def cutout(self, content: bytes, request: CutoutRequest, control: JobControl) -> SelectionResult:
         """The main subject, or what the text names, with soft edges for hair and fur."""
         image = self._open(content)
-        key = sha256(content).hexdigest()
         control.set_progress(0.05)
         text = request.text.strip()
+        if request.model == "multimatte":
+            mask_pixels = multimatter.predict(image, text, control)
+            if int(mask_pixels.max()) < 16 or float((mask_pixels > 16).mean()) < 0.0005:
+                if text:
+                    raise ValueError(f"Nothing found for “{text}”. Try other English words")
+                raise ValueError("No clear subject found. Type what to keep, such as “the car”")
+            control.set_progress(0.95)
+            return self._save(mask_pixels, control)
+        key = sha256(content).hexdigest()
         if text:
             found = strongest(detector.detect(image, text, control, activity=f"Looking for “{text}”"))
         else:

@@ -4,7 +4,7 @@ from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError
 from dataclasses import dataclass, field
 from threading import Event, Lock
 from time import monotonic
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 from uuid import uuid4
 
 from .config import settings
@@ -87,10 +87,14 @@ class JobControl:
         return on_step_end
 
 
+JobLane = Literal["cpu", "gpu"]
+
+
 @dataclass
 class Job:
     id: str
     kind: TaskKind
+    lane: JobLane = "gpu"
     status: JobState = "queued"
     progress: float = 0.0
     error: str | None = None
@@ -121,7 +125,7 @@ class Job:
     item_durations: list[float] = field(default_factory=list)
 
 
-def _lane(kind: TaskKind) -> str:
+def _lane(kind: TaskKind) -> JobLane:
     # Object selection runs on the CPU, so it never waits behind GPU work.
     return "cpu" if kind == "select" else "gpu"
 
@@ -132,12 +136,13 @@ class JobManager:
         self._jobs: dict[str, Job] = {}
         self._lock = Lock()
 
-    def submit(self, kind: TaskKind, fn: Callable[[JobControl], JobResult]) -> Job:
-        job = Job(id=str(uuid4()), kind=kind)
+    def submit(self, kind: TaskKind, fn: Callable[[JobControl], JobResult], *, lane: JobLane | None = None) -> Job:
+        resolved_lane = lane or _lane(kind)
+        job = Job(id=str(uuid4()), kind=kind, lane=resolved_lane)
         with self._lock:
             self._cleanup_retained_jobs()
             self._jobs[job.id] = job
-        job.future = self._executors[_lane(kind)].submit(self._run, job.id, fn)
+        job.future = self._executors[resolved_lane].submit(self._run, job.id, fn)
         return job
 
     def run_cpu(self, fn: Callable[[], Any]) -> Any:
@@ -171,7 +176,7 @@ class JobManager:
             status = self._status_for(job)
             if job.status == "queued":
                 running = next((other for other in self._jobs.values()
-                                if other.status in {"running", "cancelling"} and _lane(other.kind) == _lane(job.kind)), None)
+                                if other.status in {"running", "cancelling"} and other.lane == job.lane), None)
                 status.waiting_for = running.kind if running else None
             return status
 
@@ -288,7 +293,7 @@ class JobManager:
             self._update(job_id, status="failed", progress=1.0, error=str(exc), completed_at=now)
             return
         finally:
-            if _lane(job.kind) == "gpu":
+            if job.lane == "gpu":
                 release_cached_memory()
         selection = result if isinstance(result, SelectionResult) else None
         generation_ids = result if isinstance(result, list) else ([result] if isinstance(result, int) else [])

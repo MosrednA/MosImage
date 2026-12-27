@@ -272,6 +272,33 @@ class JobProgressDetailTests(unittest.TestCase):
         finally:
             manager.shutdown()
 
+    def test_gpu_lane_override_serializes_selection_behind_gpu_work(self) -> None:
+        manager = JobManager()
+        started = Event()
+        release = Event()
+
+        def block_gpu(_control: JobControl) -> int:
+            started.set()
+            release.wait(timeout=2.0)
+            return 1
+
+        try:
+            with patch("app.jobs.release_cached_memory") as release_mem:
+                edit = manager.submit("edit", block_gpu)
+                self.assertTrue(started.wait(timeout=1.0))
+                gpu_cutout = manager.submit("select", lambda _control: None, lane="gpu")
+                status = manager.status(gpu_cutout.id)
+                self.assertIsNotNone(status)
+                self.assertEqual(status.status, "queued")
+                self.assertEqual(status.waiting_for, "edit")
+                release.set()
+                wait_for_status(manager, edit.id, "completed")
+                wait_for_status(manager, gpu_cutout.id, "completed")
+                self.assertEqual(release_mem.call_count, 2)
+        finally:
+            release.set()
+            manager.shutdown()
+
     def test_run_cpu_executes_on_cpu_worker_lane(self) -> None:
         manager = JobManager()
         try:

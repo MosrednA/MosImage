@@ -240,11 +240,15 @@ class TextSelectionRequest(BaseModel):
     text: str = Field(min_length=1, max_length=120)
 
 
+CutoutModel = Literal["multimatte", "classic"]
+
+
 class CutoutRequest(BaseModel):
     """Keeps the main subject, or what the text names, with soft edges."""
 
     model_config = ConfigDict(extra="forbid")
     text: str = Field(default="", max_length=120)
+    model: CutoutModel = "multimatte"
 
 
 class SelectionRequest(BaseModel):

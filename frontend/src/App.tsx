@@ -1,6 +1,6 @@
 import { ChangeEvent, DragEvent, useEffect, useRef, useState } from "react";
 import {
-  DocumentRecord, Expansion, GenerationRecord, JobStatus, LayerRecord, RevisionRecord,
+  CutoutModel, DocumentRecord, Expansion, GenerationRecord, JobStatus, LayerRecord, RevisionRecord,
   acceptAlternative, adoptReferences, createDocument, cropDocument, deleteDocument, deleteGeneration, fileUrl, getDocument, getGeneration,
   importGeneration, listModels, proposeAlternatives, redoDocument, undoDocument, updateDocument,
 } from "./api";
@@ -52,8 +52,18 @@ import { saveFile } from "./saveFile";
 
 const initialExpansion: Expansion = { left: 128, top: 0, right: 128, bottom: 0 };
 const PANEL_COLLAPSED_KEY = "mosimage.sidePanelCollapsed";
+const CUTOUT_MODEL_KEY = "mosimage.cutoutModel";
 const BLEND_PROMPT = "Blend it naturally into the scene: match the lighting, colours, shadows, reflections, perspective and grain, so it looks photographed here. Keep its shape and details.";
 const MERGE_KINDS: MergeKind[] = ["down", "selected", "visible", "flatten"];
+
+function storedCutoutModel(): CutoutModel {
+  try {
+    const saved = localStorage.getItem(CUTOUT_MODEL_KEY);
+    return saved === "classic" || saved === "multimatte" ? saved : defaultSettings.cutout_model;
+  } catch {
+    return defaultSettings.cutout_model;
+  }
+}
 
 /** The empty canvas a document's layers are drawn on; the picture itself is in its layers. */
 async function blankPicture(record: DocumentRecord): Promise<File> {
@@ -62,7 +72,10 @@ async function blankPicture(record: DocumentRecord): Promise<File> {
 }
 
 export default function App() {
-  const [settings, setSettings] = useState(defaultSettings);
+  const [settings, setSettings] = useState(() => ({ ...defaultSettings, cutout_model: storedCutoutModel() }));
+  useEffect(() => {
+    try { localStorage.setItem(CUTOUT_MODEL_KEY, settings.cutout_model); } catch { /* ignore private mode */ }
+  }, [settings.cutout_model]);
   const [error, setError] = useState<string | null>(null);
   // A short confirmation, such as where an export was saved.
   const [notice, setNotice] = useState<string | null>(null);
@@ -149,7 +162,7 @@ export default function App() {
   // The layer the Layers panel shows as selected.
   const panelLayerId = activeLayer?.id ?? editLayer?.id ?? null;
   const selection = useSelectionTools({
-    source, locked, activeLayer, layers, perform, queued: jobs.queued, picture: picture.editImage, layerFile: picture.layerFile, setError,
+    source, locked, cutoutModel: settings.cutout_model, activeLayer, layers, perform, queued: jobs.queued, picture: picture.editImage, layerFile: picture.layerFile, setError,
     onClear: () => setBlendTarget(null),
   });
   const { mask } = selection;

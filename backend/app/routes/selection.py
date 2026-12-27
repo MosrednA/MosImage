@@ -29,4 +29,5 @@ async def select_by_text(image: UploadFile = File(...), parameters: str = Form(.
 async def cut_out_subject(image: UploadFile = File(...), parameters: str = Form("{}")) -> JobResponse:
     request = parse_parameters(CutoutRequest, parameters)
     content = await read_uploaded_image(image)
-    return job_response(jobs.submit("select", lambda control: selector.cutout(content, request, control)))
+    lane = "gpu" if request.model == "multimatte" else "cpu"
+    return job_response(jobs.submit("select", lambda control: selector.cutout(content, request, control), lane=lane))

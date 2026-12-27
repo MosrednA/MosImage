@@ -363,9 +363,107 @@ class SmartToolApiTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertEqual(submit.call_args.args[0], "select")
             self.assertEqual(self.client.post("/api/cutout", files={"image": self.picture}).status_code, 200)
+            self.assertEqual(submit.call_args.kwargs.get("lane"), "gpu")
+            classic = self.client.post("/api/cutout", files={"image": self.picture}, data={"parameters": json.dumps({"model": "classic"})})
+            self.assertEqual(classic.status_code, 200)
+            self.assertEqual(submit.call_args.kwargs.get("lane"), "cpu")
         with patch("app.main.jobs.submit") as submit:
             self.assertEqual(self.client.post("/api/select-text", files={"image": self.picture}, data={"parameters": json.dumps({"text": ""})}).status_code, 422)
+            self.assertEqual(self.client.post("/api/cutout", files={"image": self.picture}, data={"parameters": json.dumps({"model": "unknown"})}).status_code, 422)
             submit.assert_not_called()
+
+    def test_cutout_dispatches_between_multimatte_and_classic(self) -> None:
+        import numpy as np
+        from app.schemas import CutoutRequest
+        from app.selection import ObjectSelector
+
+        selector = ObjectSelector()
+        control = MagicMock()
+        alpha = np.full((48, 64), 200, dtype=np.uint8)
+        with patch("app.selection.multimatter.predict", return_value=alpha) as predict, \
+                patch.object(selector, "_save", return_value=SimpleNamespace(mask_image_url="/files/images/masks/x.png")) as save:
+            result = selector.cutout(self.picture[1], CutoutRequest(text="the dog", model="multimatte"), control)
+            self.assertEqual(result.mask_image_url, "/files/images/masks/x.png")
+            predict.assert_called_once()
+            self.assertEqual(predict.call_args.args[1], "the dog")
+            save.assert_called_once()
+
+        with patch("app.selection.multimatter.predict", return_value=np.zeros((48, 64), dtype=np.uint8)):
+            with self.assertRaisesRegex(ValueError, "No clear subject found"):
+                selector.cutout(self.picture[1], CutoutRequest(model="multimatte"), control)
+
+        with patch("app.selection.detector.detect", return_value=[Detection("person", 0.9, (4, 4, 40, 40))]) as detect, \
+                patch.object(selector, "_predict_boxes", return_value=alpha), \
+                patch("app.selection.matter.refine", return_value=alpha) as refine, \
+                patch.object(selector, "_save", return_value=SimpleNamespace(mask_image_url="/files/images/masks/c.png")):
+            result = selector.cutout(self.picture[1], CutoutRequest(model="classic"), control)
+            self.assertEqual(result.mask_image_url, "/files/images/masks/c.png")
+            detect.assert_called_once()
+            refine.assert_called_once()
+
+    def test_multimatte_offloads_back_to_cpu_on_cuda_even_on_error(self) -> None:
+        import torch
+        from app.multimatte import MultiMatter
+
+        matter = MultiMatter()
+        moves: list[str] = []
+
+        class FakeModel:
+            def __init__(self, fail: bool = False) -> None:
+                self.fail = fail
+
+            def to(self, device: str) -> "FakeModel":
+                moves.append(device)
+                return self
+
+            def __call__(self, **_kwargs):
+                if self.fail:
+                    raise RuntimeError("boom")
+                return SimpleNamespace(semantic_seg=torch.ones((1, 1, 8, 8)))
+
+        def fake_processor(images, text, return_tensors):
+            return {
+                "pixel_values": torch.zeros((1, 3, 16, 16)),
+                "input_ids": torch.ones((1, 4), dtype=torch.long),
+                "attention_mask": torch.ones((1, 4), dtype=torch.long),
+            }
+
+        matter._model = FakeModel()  # type: ignore[assignment]
+        matter._processor = fake_processor  # type: ignore[assignment]
+        matter._device = "cuda"
+        matter._dtype = torch.float32
+        matter._image_size = 16
+
+        with patch("app.multimatte.empty_cache") as clear_cache:
+            # Intercept .to(device="cuda") on tensors by running on CPU tensors via a light stub.
+            with patch.object(torch.Tensor, "to", lambda self, *args, **kwargs: self):
+                matte = matter.predict(Image.new("RGB", (20, 12)))
+            self.assertEqual(matte.shape, (12, 20))
+            self.assertEqual(moves, ["cuda", "cpu"])
+            self.assertEqual(clear_cache.call_count, 2)
+
+            moves.clear()
+            clear_cache.reset_mock()
+            matter._model = FakeModel(fail=True)  # type: ignore[assignment]
+            with patch.object(torch.Tensor, "to", lambda self, *args, **kwargs: self):
+                with self.assertRaisesRegex(RuntimeError, "boom"):
+                    matter.predict(Image.new("RGB", (20, 12)))
+            self.assertEqual(moves, ["cuda", "cpu"])
+            self.assertEqual(clear_cache.call_count, 2)
+
+            class FullCard(FakeModel):
+                def to(self, device: str) -> "FakeModel":
+                    super().to(device)
+                    if device == "cuda":
+                        raise RuntimeError("out of memory")
+                    return self
+
+            moves.clear()
+            matter._model = FullCard()  # type: ignore[assignment]
+            with patch.object(torch.Tensor, "to", lambda self, *args, **kwargs: self):
+                with self.assertRaisesRegex(RuntimeError, "out of memory"):
+                    matter.predict(Image.new("RGB", (20, 12)))
+            self.assertEqual(moves, ["cuda", "cpu"])
 
     def test_fix_faces_needs_klein_and_takes_an_optional_selection(self) -> None:
         with patch("app.main.jobs.submit") as submit:

@@ -337,11 +337,13 @@ export async function selectByText(image: File, text: string): Promise<JobRespon
   return request("/api/select-text", { method: "POST", body: form });
 }
 
+export type CutoutModel = "multimatte" | "classic";
+
 /** Selects the main subject with soft, matted edges; `text` names what to keep instead. */
-export async function cutoutSubject(image: File, text = ""): Promise<JobResponse> {
+export async function cutoutSubject(image: File, text = "", model: CutoutModel = "multimatte"): Promise<JobResponse> {
   const form = new FormData();
   form.set("image", image);
-  form.set("parameters", JSON.stringify({ text }));
+  form.set("parameters", JSON.stringify({ text, model }));
   return request("/api/cutout", { method: "POST", body: form });
 }
 

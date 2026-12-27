@@ -41,7 +41,7 @@ MosImage is two local processes: a FastAPI engine that owns the models, the job 
 
 ### Jobs
 
-`jobs.py` runs two single-worker lanes: one for GPU work (generation and editing) and one for CPU work (SAM selection, Grounding DINO, ViTMatte). Selecting therefore never waits behind a render. Each job gets a `JobControl` for progress and cooperative cancellation; `subrange` hands a step its share of the bar, so model loads report as they go (the 9B text encoder per weight, the transformer per block on its way to the GPU). Finished jobs are retained for `MOSIMAGE_JOB_RETENTION_SECONDS`. Under `start.cmd`, `start.sh` or the desktop app, a supervisor restarts the engine when a cancelled GPU call does not yield within eight seconds.
+`jobs.py` runs two single-worker lanes: one for GPU work (generation, editing and MultiMatte cut-outs) and one for CPU work (SAM selection, Grounding DINO, ViTMatte). Clicking an object, Find and Classic cut-outs therefore never wait behind a render; MultiMatte cut-outs do. A job's kind sets its lane unless `submit` names one. Each job gets a `JobControl` for progress and cooperative cancellation; `subrange` hands a step its share of the bar, so model loads report as they go (the 9B text encoder per weight, the transformer per block on its way to the GPU). Finished jobs are retained for `MOSIMAGE_JOB_RETENTION_SECONDS`. Under `start.cmd`, `start.sh` or the desktop app, a supervisor restarts the engine when a cancelled GPU call does not yield within eight seconds.
 
 ### Model providers (`models/`)
 
@@ -76,7 +76,8 @@ The user's own LoRAs live in `settings.lora_dir` (`models/loras/`). `loras.py` m
 | `compositing.py` | Context crops, model sizing, separate generation/blend masks, colour-drift correction, seam matching, grain matching and protected compositing |
 | `selection.py` | SAM 2.1 Tiny point selection, text selection and subject cut-outs |
 | `detection.py` | Grounding DINO tiny text-to-box detection |
-| `matting.py` | ViTMatte edge refinement for hair and fur |
+| `multimatte.py` | MultiMatte (SAM 3) cut-outs on the GPU, the default; the weights rest in system memory on CUDA |
+| `matting.py` | ViTMatte edge refinement for hair and fur, for Classic cut-outs |
 | `faces.py` | Face detection, crop, re-render and blend for Fix faces |
 | `enhance.py` | Tile layout, tone keeping and overlap blending for Enhance |
 | `upscale.py` | Transparency and the stored result for Export at 2x |
