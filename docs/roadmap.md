@@ -1,11 +1,13 @@
 # MosImage v2 — Refactor and Upgrade Plan
 
 Status: Active
-Last verified: 2026-12-23
+Last verified: 2026-12-27
 Review by: 2026-11-11
 
 **Target:** Windows desktop, local-first\
 **Primary hardware:** Ryzen 7 9700X, 32 GB RAM, RTX 5070 Ti 16 GB VRAM
+
+**Steppe-Flux.2 evaluation completed, 27 December 2026:** the [192M latent upscaler](../benchmarks/STEPPE_FLUX2_2026-12-27.md) shares Klein's VAE and takes 2.1 s instead of 5.7 s for a 1664 × 2432 export beside Klein 9B. It keeps skin as smooth as the source where Flash adds pores and beard hairs, and at the vendor's default detail it draws a fine mesh on plain cloth. Not recommended, pending the user's view of the crops; Export stays on Kandinsky Flash.
 
 **Blend in evaluation completed, 23 December 2026:** the [RMSharmonize LoRA comparison](../benchmarks/BLEND_HARMONIZE_2026-12-23.md) shows that Blend in mainly lacks room for a shadow. A wider area alone gives clear cast shadows in 7 of 10 renders at the same speed; the LoRA makes it 8 of 10 but redraws more of the object. Implemented the same day: Blend in's area now follows what the layer shows, with most of its room below and beside it, for clear shadows in 8 of 10 renders. Open: scenes at dusk can still be lit up inside the area. The LoRA stays optional and is not built in.
 

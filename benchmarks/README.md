@@ -1,5 +1,7 @@
 # Inpainting benchmark fixtures
 
+The [27 December Steppe-Flux.2 evaluation](STEPPE_FLUX2_2026-12-27.md) runs a 192M latent upscaler that shares Klein's VAE on the same six sources as Kandinsky Flash, with 30 settings and a run beside loaded Klein 9B. It is 2.7 times as fast for the large picture and stays closer to the source in four of six cases, but leaves skin smooth and draws a fine mesh on plain cloth at its default detail. Not recommended; Export stays on Flash.
+
 The [23 December Blend in evaluation](BLEND_HARMONIZE_2026-12-23.md) compares the RMSharmonize LoRA with Blend in as it is on five pasted pictures, with 85 renders. A wider area around the layer brings most of the improvement: clear cast shadows in 7 of 10 renders without the LoRA and 8 of 10 with it. The LoRA is more consistent but redraws more of the object. Blend in now uses an area with most of its room below and beside the layer, which gave clear shadows in 8 of 10 renders without the LoRA.
 
 The [23 December Kandinsky Flash evaluation](KANDINSKY_FLASH_2026-12-23.md) runs the 2B Flash version of the export upscaler on the same six sources, alone and beside loaded Klein 9B, against the app's own 4B route. Quality is nearly the same in the matched crops and fidelity is equal or slightly higher. Beside Klein it takes 5.2 s instead of 8.6 s for the large picture. It now runs Export at 2x, up to 8192 × 8192 beside Klein.
