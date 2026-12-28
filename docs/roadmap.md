@@ -2,7 +2,7 @@
 
 Status: Active
 Last verified: 2026-12-27
-Review by: 2026-11-11
+Review by: 2027-01-31
 
 **Target:** Windows desktop, local-first\
 **Primary hardware:** Ryzen 7 9700X, 32 GB RAM, RTX 5070 Ti 16 GB VRAM
